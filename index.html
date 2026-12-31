@@ -51,22 +51,23 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 @media(max-width:480px){#start{background:linear-gradient(#0b151500,#0b1515b0 28%,#0b1515d0)}}
 #maps{flex-wrap:wrap}#maps button,#cars button{white-space:nowrap}
 @media(max-width:480px){#maps button{padding-left:13px;padding-right:13px}}
-#scr{position:absolute;right:16px;bottom:132px;width:min(600px,46vw);pointer-events:auto;background:#0b0d11;border:2px solid #aab2b8;border-radius:16px;padding:6px;text-shadow:none}
-#scr canvas{position:static;height:auto;aspect-ratio:1024/580;border-radius:10px;cursor:pointer;touch-action:manipulation}
+#scr{position:absolute;right:16px;bottom:132px;width:min(560px,46vw);pointer-events:auto;background:#0b0d11;border:2px solid #aab2b8;border-radius:16px;padding:6px;text-shadow:none}
+#scr canvas{position:static;height:auto;aspect-ratio:1024/700;border-radius:10px;cursor:pointer;touch-action:manipulation}
 #scrT{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px 4px 10px;font-size:14px;font-weight:700}
 #scrT a{color:#fff;min-height:44px;display:flex;align-items:center;text-underline-offset:3px}
 #scrT button{background:#ffffff1f;padding:0 14px}
 @media(pointer:coarse){#scr{bottom:180px}}
 @media(max-width:600px){#scr{left:16px;width:auto;bottom:248px}}
-@media(max-height:520px){#scr{right:228px;bottom:8px;width:min(46vw,calc((100vh - 150px)*1.76))}}
-#scrT>span{display:flex;gap:6px;flex:1}#scrT [aria-pressed=true]{background:#fff;color:#11201f}#scrT{padding-left:4px;gap:5px}#scr #scrT button{white-space:nowrap;padding:0 11px}
-#ytS,#ytB{display:none}#scr.yt #ytS{display:block}#scr.yt #ytB{display:block}#scr.yt #scrB{display:none}
-#ytV{aspect-ratio:16/9;min-height:200px;width:100%;background:#000 linear-gradient(#0000,#0000);border-radius:10px;overflow:hidden}#ytV iframe{display:block;width:100%;height:100%;border:0}
-#ytN{margin:0;font-size:14px;color:#ffb09c}#ytN:not(:empty){padding:6px 8px}
-#ytF{display:flex;gap:6px;margin-top:6px}#ytU{flex:1;font:inherit;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #fff5;background:#1b2029;color:#fff;user-select:text;-webkit-user-select:text}#ytF button{padding:0 18px;background:#e5392b;font-weight:800}
-#ytL{display:flex;gap:6px;overflow-x:auto;margin-top:6px}#ytL:empty{display:none}#ytL span{display:flex;flex:none;background:#ffffff1c;border-radius:10px;font-size:14px}#ytL button{background:none;padding:0 12px;max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ytL [aria-pressed=true]{background:#e5392b}
-#scr.mini{width:260px;left:auto}#scr.mini #ytF,#scr.mini #ytL,#scr.mini #scrT>span,#scr.mini #ytN:empty{display:none}#scr.mini #ytV{aspect-ratio:auto;height:200px}
-@media(max-height:520px){#scr.yt:not(.mini){width:366px}#scr.yt:not(.mini) #ytV{aspect-ratio:auto;height:200px}#scr.mini{left:16px;right:auto;top:6px;bottom:auto;width:236px}}
+@media(max-height:520px){#scr{right:228px;bottom:8px;width:min(46vw,calc((100vh - 84px)*1.46))}}
+#scrT span{flex:1}#ytS,#ytH{display:none}#scr.yt #ytS{display:block}#scr.mini{width:264px;left:auto}#scr.mini #scrB,#scr.mini #scrT>span{display:none}#scr.mini #scrT{justify-content:flex-end}#scr.mini #ytH{display:block;height:200px}
+#ytB{position:fixed;left:0;top:0;transform-origin:0 0;background:#000;border-radius:8px;overflow:hidden;backface-visibility:hidden}
+#ytV{position:absolute;inset:0}#ytV iframe{display:block;width:100%;height:100%;border:0}#ytB.lib #ytV{visibility:hidden}
+#ytG{display:none}#ytB.lib #ytG{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;padding:10px 14px;background:linear-gradient(150deg,#262a33,#0d0f14);overflow:hidden}
+#ytT{display:flex;align-items:center;justify-content:space-between;font-size:18px;min-height:32px}#ytT button{min-height:36px;padding:0 12px;background:#ffffff24;font-size:14px;font-weight:700}
+#ytN{margin:0;font-size:14px;line-height:1.3;color:#ffb09c}#ytN:empty{display:none}
+#ytF{display:flex;gap:6px}#ytU{flex:1;min-width:0;font:inherit;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #fff6;background:#0b0d12;color:#fff;user-select:text;-webkit-user-select:text}#ytF button{padding:0 18px;background:#e5201c;font-weight:800}
+#ytL{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:6px}#ytL span{display:flex;flex:none;background:#ffffff1c;border-radius:10px;font-size:14px}#ytL button{background:none;padding:0 12px}#ytL button:first-child{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ytL [aria-pressed=true]{background:#e5201c}
+@media(max-height:520px){#scr.mini{left:16px;right:auto;top:6px;bottom:auto;width:236px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 </head>
@@ -81,10 +82,11 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
   <div id="pads"><button id="brake">Phanh</button><button id="gas">Ga</button></div>
   <div id="cash"><span id="money">0 đ</span><small id="odo"></small><small id="best"></small></div>
   <div id="opts"><button id="cam">Nhìn từ sau xe</button><button id="snd">Bật tiếng</button><button id="mh" aria-expanded="false" aria-controls="scr">Màn hình xe</button></div>
-  <div id="scr" hidden><div id="scrT"><span><button id="tM" aria-pressed="true">Màn hình</button><button id="tY" aria-pressed="false">YouTube</button></span><button id="ytS">Thu nhỏ</button><button id="scrX">Đóng</button></div><div id="scrB"></div>
-    <div id="ytB"><div id="ytV"><div id="ytP"></div></div><p id="ytN" role="status"></p><form id="ytF"><input id="ytU" inputmode="url" autocomplete="off" aria-label="Link YouTube" placeholder="Dán link YouTube vào đây"><button>Phát</button></form><div id="ytL"></div></div></div>
+  <div id="scr" hidden><div id="scrT"><span>Màn hình xe</span><button id="ytS">Thu nhỏ</button><button id="scrX">Đóng</button></div><div id="scrB"></div><div id="ytH"></div></div>
   <input id="file" type="file" accept="audio/*,video/*" multiple hidden>
 </div>
+<div id="ytB" class="lib" hidden><div id="ytV"><div id="ytP"></div></div>
+  <div id="ytG"><div id="ytT"><b>YouTube</b><button id="ytR" hidden>Quay lại video</button></div><form id="ytF"><input id="ytU" inputmode="url" autocomplete="off" aria-label="Link YouTube" placeholder="Dán link YouTube vào đây"><button>Phát</button></form><p id="ytN" role="status"></p><div id="ytL"></div></div></div>
 <div id="start">
   <h1 id="ttl">Taxi Sài Gòn</h1>
   <p id="msg">Phố vừa tạnh mưa, nắng chiều đang xuống. Né xe máy, sang làn phải rồi phanh dừng trong ô vàng để đón và trả khách.</p>
