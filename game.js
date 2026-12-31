@@ -14,7 +14,7 @@ R.outputColorSpace = T.LinearSRGBColorSpace; R.toneMapping = T.NoToneMapping;
 const scene = new T.Scene(), cam = new T.PerspectiveCamera(58, 1, .3, 900);
 const SUN = new T.Vector3(sin(.13) * cos(.25), sin(.25), -cos(.13) * cos(.25)).normalize();
 const U = {
-  dist: { value: 0 }, sun: { value: SUN }, refl: { value: null }, reflM: { value: new T.Matrix4() }, time: { value: 0 }, ron: { value: 1 }, fp: { value: 0 }, bend: { value: new T.Vector2 }, hs: { value: new Float32Array(224) }, ho: { value: 0 }, h0: { value: 0 }, wet: { value: 1 },
+  dist: { value: 0 }, sun: { value: SUN }, refl: { value: null }, reflM: { value: new T.Matrix4() }, time: { value: 0 }, ron: { value: 1 }, fp: { value: 0 }, bend: { value: new T.Vector2 }, hs: { value: new Float32Array(224) }, ho: { value: 0 }, h0: { value: 0 }, wet: { value: 1 }, nt: { value: 0 }, rn: { value: 0 }, fl: { value: 0 }, ms: { value: 1 }, cx: { value: 0 }, lz: { value: 0 }, lo: { value: new T.Vector4 }, lp: { value: new Float32Array(16) },
   rc: { value: [new T.Vector3, new T.Vector3] }, rs: { value: [new T.Vector4, new T.Vector4] }, rd: { value: [new T.Vector3, new T.Vector3] }, rb: { value: 1e9 }, tun: { value: new T.Vector2(1, 0) },
 };
 /* Đường cong và lên xuống dốc: mọi vật được uốn theo khoảng cách tới xe ngay trong vertex shader, luật chơi vẫn tính trên đường thẳng */
@@ -29,16 +29,37 @@ return mix(a.x,R?a.y:a.z,smoothstep(8.,R?mix(130.,48.,a.w):130.,abs(w.x+7.6)-17.
 #endif
 }
 `;
+/* Ban đêm: đèn pha xe mình, đèn đường và cửa sổ nhà sáng đèn, tính thẳng trong từng vật liệu nên không tốn thêm đèn thật */
+const NL_ = `
+  if(uFl>.01)outgoingLight+=diffuseColor.rgb*vec3(.5,.56,.75)*uFl;
+  if(uNt>.01){vec3 wn=normalize((vec4(normal,0.)*viewMatrix).xyz),P=vNW,L=vec3(0.),E=vec3(0.);
+    vec3 v=P-vec3(uCx,.75,-2.2);if(v.z<0.){float dz=-v.z,k=v.x/(2.3+dz*.3);L+=vec3(1.,.94,.82)*exp(-k*k)*(1.-.86*smoothstep(-.005,.05,(v.y-.2)/(dz+8.)))*(.4+.6*max(dot(wn,-normalize(v)),0.))*smoothstep(0.,6.,dz)*4.6/(1.+dz*dz/1900.);}
+    if(abs(P.x-uCx)<1.&&abs(P.z)<1.3&&P.y<1.75)L+=vec3(.2,.21,.25);
+    float fi=(uLz+20.-uLo.w-P.z)/40.*1.,i0=floor(fi+.5);for(int j=0;j<2;j++){float i=j==0?i0:i0+(fi>i0?1.:-1.);i=i;if(i<0.||i>15.)continue;float e=uLp[int(i)];if(e<.01)continue;
+      for(int o=-1;o<2;o+=2){vec3 q=vec3(uLo.x+float(o)*uLo.y,uLo.z,uLz+uLo.w-i*40.)-P;float d2=dot(q,q);L+=e*vec3(1.,.74,.42)*uLo.z*uLo.z*.85*(max(dot(wn,q)/sqrt(d2+.01),0.)*(.85+.7*smoothstep(.6,.95,wn.y))+.15)/(d2+24.)*smoothstep(-.4,.8,q.y);E+=e*vec3(9.,6.6,3.6)*step(d2,.36)*step(-.1,q.y);}}
+    #ifdef USE_MAP
+    #ifdef NLIT
+    {vec3 s=sampledDiffuseColor.rgb;float h=fract(sin(dot(floor(vec2((P.z-uDk)/3.7+P.x*.31,P.y/3.3)),vec2(12.98,78.23)))*43758.5),cool=smoothstep(1.35,1.7,s.b/max(s.r,.004))*step(s.b,.4)*smoothstep(.012,.03,s.b),warm=smoothstep(.8,1.,s.r)*smoothstep(.2,.5,s.r-s.b);
+      E+=NLIT*(warm*s*.95+cool*(step(.52,h)*mix(vec3(1.25,.72,.3),vec3(.75,.85,.95),step(.9,h))*(.35+3.*s.b)));}
+    #endif
+    #ifdef NSIGN
+    E+=sampledDiffuseColor.rgb*NSIGN;
+    #endif
+    #endif
+    outgoingLight+=(diffuseColor.rgb*L+E)*uNt;}
+  #include <opaque_fragment>`;
 { const f0 = function () { }, W_ = new WeakMap, PV = `vec4 mvPosition=vec4(transformed,1.);
   #ifdef USE_INSTANCING
   mvPosition=instanceMatrix*mvPosition;
   #endif
-  mvPosition=modelMatrix*mvPosition; {float hy=hOf(mvPosition.xyz),bz=max(0.,abs(mvPosition.z)-4.);mvPosition.xy+=uBd*bz*bz;mvPosition.y+=hy;} mvPosition=viewMatrix*mvPosition; gl_Position=projectionMatrix*mvPosition;`;
+  mvPosition=modelMatrix*mvPosition; vNW=mvPosition.xyz; {float hy=hOf(mvPosition.xyz),bz=max(0.,abs(mvPosition.z)-4.);vBH=uBd*bz*bz+vec2(0.,hy);} vec4 clP=viewMatrix*vec4(vNW.x+vBH.x,vNW.yz,1.); mvPosition.xy+=vBH*vec2(1.,uMs); mvPosition=viewMatrix*mvPosition; gl_Position=projectionMatrix*mvPosition;`;
   Object.defineProperty(T.Material.prototype, 'onBeforeCompile', { configurable: true, get() { let w = W_.get(this); if (!w) this.onBeforeCompile = f0, w = W_.get(this); return w; }, set(f) {
-    const w = (sh, R_) => { f(sh, R_); if (this.isMeshDepthMaterial || this.isShaderMaterial || !sh.vertexShader.includes('#include <project_vertex>')) return; sh.uniforms.uBd = U.bend; sh.uniforms.uHs = U.hs; sh.uniforms.uHo = U.ho; sh.uniforms.uH0 = U.h0; sh.vertexShader = HV_ + sh.vertexShader.replace('#include <project_vertex>', PV); };
-    w.toString = () => 'bend' + f.toString(); W_.set(this, w); } });
+    const w = (sh, R_) => { f(sh, R_); if (this.isMeshDepthMaterial || this.isShaderMaterial || !sh.vertexShader.includes('#include <project_vertex>')) return; sh.uniforms.uBd = U.bend; sh.uniforms.uHs = U.hs; sh.uniforms.uHo = U.ho; sh.uniforms.uH0 = U.h0; Object.assign(sh.uniforms, { uMs: U.ms, uNt: U.nt, uFl: U.fl, uCx: U.cx, uLz: U.lz, uLo: U.lo, uLp: U.lp, uDk: U.dist });
+      sh.vertexShader = 'varying vec3 vNW;varying vec2 vBH;uniform float uMs;\n' + HV_ + sh.vertexShader.replace('#include <project_vertex>', PV).replace('#include <clipping_planes_vertex>', '#if NUM_CLIPPING_PLANES > 0\nvClipPosition=-clP.xyz;\n#endif');
+      sh.fragmentShader = 'varying vec3 vNW;varying vec2 vBH;uniform float uNt,uFl,uCx,uLz,uDk,uLp[16];uniform vec4 uLo;\n' + (sh.fragmentShader.includes('#include <lights_fragment_begin>') ? sh.fragmentShader.replace('#include <opaque_fragment>', NL_) : sh.fragmentShader); };
+    w.toString = () => 'bend2' + f.toString(); W_.set(this, w); } });
   const fI = T.Frustum.prototype.intersectsObject, sp_ = new T.Sphere; // vật bị uốn lệch chỗ nên phải tính lại khi loại vật ngoài khung hình
-  T.Frustum.prototype.intersectsObject = function (o) { const b = U.bend.value, g = o.geometry; if (this.nb || (!b.x && !b.y && !U.hon) || !g) return fI.call(this, o); if (!g.boundingSphere) g.computeBoundingSphere(); sp_.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); const c = sp_.center, r = sp_.radius, z = max(0, abs(c.z) - 4); c.x += b.x * z * z; c.y += b.y * z * z; sp_.radius += (abs(b.x) + abs(b.y)) * (2 * z * r + r * r); if (U.hon) { const X = c.x, Z = c.z, q = min(r, 300), h = o.material.defines?.SEA ? -U.h0.value : hOff(X, Z); let e = 0; for (const u of [-q, 0, q]) for (const v of [-q, 0, q]) e = max(e, abs(hOff(X + u, Z + v) - h)); c.y += h; sp_.radius += o.material.defines?.SEA ? U.h0.value + 14 : e + 1; } return this.intersectsSphere(sp_); }; }
+  T.Frustum.prototype.intersectsObject = function (o) { const b = U.bend.value, g = o.geometry; if (this.nb || (!b.x && !b.y && !U.hon) || !g) return fI.call(this, o); if (!g.boundingSphere) g.computeBoundingSphere(); sp_.copy(g.boundingSphere).applyMatrix4(o.matrixWorld); const c = sp_.center, r = sp_.radius, z = max(0, abs(c.z) - 4); c.x += b.x * z * z; c.y += b.y * z * z * U.ms.value; sp_.radius += (abs(b.x) + abs(b.y)) * (2 * z * r + r * r); if (U.hon) { const X = c.x, Z = c.z, q = min(r, 300), h = o.material.defines?.SEA ? -U.h0.value : hOff(X, Z); let e = 0; for (const u of [-q, 0, q]) for (const v of [-q, 0, q]) e = max(e, abs(hOff(X + u, Z + v) - h)); c.y += h * U.ms.value; sp_.radius += o.material.defines?.SEA ? U.h0.value + 14 : e + 1; } return this.intersectsSphere(sp_); }; }
 const NOISE = `
 
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -50,9 +71,9 @@ float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=p*2.03+17.1;
 const HZT = (() => { const b = atob(VH), N = 128, M = b.length / N / 2, d = new Uint8Array(N * M * 4); for (let i = 0; i < N * M; i++) { d[i * 4] = b.charCodeAt(i * 2); d[i * 4 + 1] = b.charCodeAt(i * 2 + 1); d[i * 4 + 3] = 255; } const t = new T.DataTexture(d, N, M); t.magFilter = t.minFilter = T.LinearFilter; t.wrapS = t.wrapT = T.RepeatWrapping; t.needsUpdate = true; return t; })(); // độ cao núi thật quanh từng đoạn, 128 hướng tính từ đầu xe
 const V3 = (x, y, z) => new T.Vector3(x, y, z), skyU = () => ({ hor: { value: V3(1.05, .62, .4) }, mid: { value: V3(.5, .42, .52) }, top: { value: V3(.13, .2, .36) }, gl: { value: V3(1.5, .75, .32) }, cl: { value: V3(1.5, .8, .48) }, cd: { value: V3(.36, .3, .38) }, ca: { value: .75 }, mt: { value: new T.Vector4(0, 0, 0, 0) }, mc: { value: V3(.2, .25, .3) }, hv: { value: -1 }, hz: { value: HZT } });
 const skyMat = new T.ShaderMaterial({
-  side: T.BackSide, depthWrite: false, uniforms: { sun: U.sun, disc: { value: 1 }, ...skyU() },
+  side: T.BackSide, depthWrite: false, uniforms: { sun: U.sun, disc: { value: 1 }, nt: { value: 0 }, fl: { value: 0 }, ...skyU() },
   vertexShader: `varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*vec4(mat3(modelViewMatrix)*position,1.);gl_Position.z=gl_Position.w*.99999;}`,
-  fragmentShader: `varying vec3 d;uniform vec3 sun,hor,mid,top,gl,cl,cd,mc;uniform vec4 mt;uniform float disc,ca,hv;uniform sampler2D hz;${NOISE}
+  fragmentShader: `varying vec3 d;uniform vec3 sun,hor,mid,top,gl,cl,cd,mc;uniform vec4 mt;uniform float disc,ca,hv,nt,fl;uniform sampler2D hz;${NOISE}
   // dãy núi phía chân trời: mt = (cao, kiểu 0 núi thoải / 1 núi đá vôi, đậm nhạt, hướng xe)
   float rid(float a,float f,float o){float g=mt.x*(.25+1.1*fbm(vec2(a*f+o,o))),k=mt.x*1.5*pow(smoothstep(.32,.72,vn(vec2(a*f*4.+o,o))),.55)*(.35+.65*vn(vec2(a*f*1.7,o+4.)));return mix(g,k,mt.y);}
   void main(){vec3 n=normalize(d);float y=max(n.y,0.),s=max(dot(n,sun),0.);
@@ -60,7 +81,11 @@ const skyMat = new T.ShaderMaterial({
   vec2 p=n.xz/(y+.13);float k=smoothstep(.42,.78,fbm(p*vec2(.7,1.3)+3.));
   c=mix(c,mix(cd,cl,pow(s,3.)),k*ca*smoothstep(.02,.2,y));
   c+=gl*pow(s,10.)*.55+gl*vec3(2.,2.2,2.5)*pow(s,120.);
-  c+=vec3(30.,20.,11.)*smoothstep(.9992,.9997,s)*disc;
+  c+=vec3(30.,20.,11.)*smoothstep(.9992,.9997,s)*disc*(1.-smoothstep(.25,.5,nt));
+  if(nt>.01){vec3 a=abs(n);vec2 g=(a.y>max(a.x,a.z)?n.xz/a.y:a.x>a.z?vec2(n.z,n.y)/a.x+5.:vec2(n.x,n.y)/a.z+9.)*90.,id=floor(g),f=fract(g)-.5;float h=h21(id);f-=(vec2(h21(id+3.),h21(id+7.))-.5)*.7;
+    c+=nt*disc*(1.-k*ca)*smoothstep(.03,.3,y)*step(.9,h)*(h-.88)*14.*smoothstep(.13,.02,length(f))*mix(vec3(.7,.8,1.),vec3(1.,.85,.65),h21(id+11.));
+    float md=acos(min(s,1.));c+=smoothstep(.55,.85,nt)*disc*(vec3(2.6,2.5,2.2)*smoothstep(.0225,.021,md)*(.72+.4*vn(n.xy*120.+n.z*70.))+vec3(.10,.12,.17)*exp(-md*9.));}
+  c+=fl*vec3(.35,.4,.55)*(.35+.65*k);
   if(mt.x>.001){float a=atan(n.x,-n.z)+mt.w,e=n.y/max(length(n.xz),.01);vec3 hz=hor*.8+gl*pow(s,8.)*.25;
     c=mix(c,mix(hz,mc,mt.z*.45),smoothstep(-.0015,.0015,rid(a,2.6,3.)*1.25-e));c=mix(c,mix(hz,mc,mt.z*.8),smoothstep(-.0015,.0015,rid(a,3.7,11.)*.8-e));}
   if(hv>=0.){float a=atan(n.x,-n.z),e=n.y/max(length(n.xz),.01),w=a*20.+floor(hv*24.)*0.;vec2 H=texture2D(hz,vec2(a/6.2831853+.5,hv)).rg*.45;vec3 hc=hor*.8+gl*pow(s,8.)*.25;
@@ -83,14 +108,14 @@ scene.add(sunL, sunL.target); sunL.shadow._frustum.nb = true;
 
 /* ---------- vật liệu ---------- */
 const VS = m => sh => {
-  Object.assign(sh.uniforms, { uDist: U.dist, uSun: U.sun, uRefl: U.refl, uReflM: U.reflM, uRon: U.ron, uTime: U.time, uWet: U.wet, uRC: U.rc, uRS: U.rs, uRD: U.rd, uRB: U.rb, uTn: U.tun });
+  Object.assign(sh.uniforms, { uDist: U.dist, uSun: U.sun, uRefl: U.refl, uReflM: U.reflM, uRon: U.ron, uTime: U.time, uWet: U.wet, uRC: U.rc, uRS: U.rs, uRD: U.rd, uRB: U.rb, uTn: U.tun, uRn: U.rn });
   sh.vertexShader = 'varying vec3 vW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
     vec4 wp=vec4(transformed,1.);
     #ifdef USE_INSTANCING
     wp=instanceMatrix*wp;
     #endif
     vW=(modelMatrix*wp).xyz;`);
-  sh.fragmentShader = 'varying vec3 vW;uniform float uDist,uTime,uRon;uniform vec3 uSun;uniform sampler2D uRefl;uniform mat4 uReflM;' + NOISE + m(sh.fragmentShader);
+  sh.fragmentShader = 'varying vec3 vW;uniform float uDist,uTime,uRon,uRn;uniform vec3 uSun;uniform sampler2D uRefl;uniform mat4 uReflM;' + NOISE + m(sh.fragmentShader);
 };
 const std = (o, f) => { const m = new T.MeshStandardMaterial(o); if (f) { m.onBeforeCompile = VS(f); m.customProgramCacheKey = () => f.toString(); } return m; };
 
@@ -122,7 +147,7 @@ const roadF = s => s.replace('#include <color_fragment>', `
   float far=1.-smoothstep(15.,50.,-vW.z);
   float hole=smoothstep(.76,.86,vn(q*.42+9.));
   float edge=smoothstep(4.6,6.9,abs(vW.x));
-  float pud=smoothstep(.455,.53,big+.1*edge+.2*hole+(n1-.5)*.16);
+  float pud=smoothstep(.455,.53,big+.05*uRn+.1*edge+.2*hole+(n1-.5)*.16);
   float patchy=smoothstep(.48,.5,vn(floor(q*vec2(.3,.12))*7.3));
   vec3 a=vec3(.085,.083,.085)*(.55+.9*n1)*(.75+.5*mix(.5,n2,far))*mix(1.,.72,patchy);
   float cr=abs(fbm(q*.9+20.)-.5); a*=mix(.45,1.,smoothstep(0.,.012,cr));
@@ -132,22 +157,23 @@ const roadF = s => s.replace('#include <color_fragment>', `
   float zb=step(mod(q.y,240.),4.)*step(fract(q.x/1.1),.52)*step(abs(q.x),6.6);
   a=mix(a,vec3(.62,.6,.56),max(ln,zb)*wear*.85); a=mix(a,vec3(.7,.47,.08),mid*wear*.85);
   a*=mix(1.,.6,smoothstep(6.2,7.,abs(vW.x)));
-  a*=mix(1.,.45,pud);
+  a*=mix(1.,.45,pud)*mix(1.,.62,uRn);
   diffuseColor.rgb=a;`)
-  .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.62+.25*n1,.05,pud);')
+  .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(mix(.62+.25*n1,.3,uRn),.05,pud);')
   .replace('#include <normal_fragment_maps>', `
   vec2 e=vec2(.03,0.);
   #define HH(p) (vn((p)*13.)*.55+vn((p)*31.)*.3)
   float h0=HH(q); vec2 gr=vec2(HH(q+e.xy)-h0,HH(q+e.yx)-h0)*.42*far;
   vec2 e2=vec2(.12,0.); gr+=(vec2(smoothstep(.74,.9,vn((q+e2.xy)*.42+9.)),smoothstep(.74,.9,vn((q+e2.yx)*.42+9.)))-smoothstep(.74,.9,vn(q*.42+9.)))*-1.4;
   gr*=1.-pud;
-  vec2 rp=(vec2(vn(q*5.+uTime*1.7),vn(q*5.+50.-uTime*1.5))-.5)*.035; gr+=rp*pud;
+  vec2 rp=(vec2(vn(q*5.+uTime*1.7),vn(q*5.+50.-uTime*1.5))-.5)*.035; gr+=rp*pud*(1.+uRn);
+  if(uRn>.01){float nr=1.-smoothstep(12.,34.,-vW.z);if(nr>0.)for(int k=0;k<2;k++){vec2 c=q*3.1+float(k)*vec2(4.7,8.3),id=floor(c);float h=h21(id+float(k)*9.),t=fract(uTime*(1.1+h*.5)+h*7.);vec2 f=c-id-.5-(vec2(h21(id+2.),h21(id+5.))-.5)*.4;float l=length(f),w=l-t*.42;gr+=f/max(l,.01)*sin(w*52.)*exp(-w*w*420.)*(1.-t)*.3*uRn*nr*(.35+.65*pud);}}
   normal=normalize((viewMatrix*vec4(normalize(vec3(-gr.x,1.,-gr.y)),0.)).xyz);`)
   .replace('#include <opaque_fragment>', `
-  vec4 rc=uReflM*vec4(vW,1.); vec2 ruv=rc.xy/rc.w+gr*vec2(.35,.5);
+  vec4 rc=uReflM*vec4(vW.x+vBH.x,-vBH.y,vW.z,1.); vec2 ruv=rc.xy/rc.w+gr*vec2(.35,.5);
   float fr=.06+.94*pow(1.-max(dot(normal,normalize(vViewPosition)),0.),4.);
-  vec3 rf=textureLod(uRefl,ruv,mix(4.6,.4,pud)).rgb;
-  outgoingLight=mix(outgoingLight,min(rf,vec3(6.)),uRon*clamp(fr*mix(.32,1.25,pud),0.,.92));
+  vec3 rf=textureLod(uRefl,ruv,mix(mix(4.6,3.2,uRn),.4,pud)).rgb;
+  outgoingLight=mix(outgoingLight,min(rf,vec3(6.)),uRon*clamp(fr*mix(.32+.55*uRn,1.25,pud)+.05*uRn*uNt,0.,.92));
   #include <opaque_fragment>`);
 
 const cv = (w, h, f, srgb = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h);
@@ -400,9 +426,9 @@ const PPL = [{ sh: '#b23a48', pt: '#262a33', short: 1, sk: SKN[0], walk: 1 }, { 
 /* ---------- hạt nước: [9] particles ---------- */
 const NP = 700, pp = new Float32Array(NP * 3), pv = new Float32Array(NP * 3), pl = new Float32Array(NP); let pi = 0;
 const partG = new T.BufferGeometry; partG.setAttribute('position', new T.BufferAttribute(pp, 3)); partG.setAttribute('life', new T.BufferAttribute(pl, 1));
-const parts = new T.Points(partG, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 800 } },
+const parts = new T.Points(partG, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { h: { value: 800 }, k: { value: 1 } },
   vertexShader: 'attribute float life;varying float l;uniform float h;void main(){l=life;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_PointSize=life>0.?h*(.035+(1.-life)*.16)/-p.z:0.;}',
-  fragmentShader: 'varying float l;void main(){float d=length(gl_PointCoord-.5)*2.;float a=(1.-smoothstep(0.,1.,d))*l*.3;if(a<.004)discard;gl_FragColor=vec4(1.,.8,.62,a);}' }));
+  fragmentShader: 'varying float l;uniform float k;void main(){float d=length(gl_PointCoord-.5)*2.;float a=(1.-smoothstep(0.,1.,d))*l*.3;if(a<.004)discard;gl_FragColor=vec4(vec3(1.,.8,.62)*k,a);}' }));
 parts.frustumCulled = false; parts.renderOrder = 20; scene.add(parts);
 const spray = (x, z, n, v) => { while (n-- > 0) { const i = pi = (pi + 1) % NP, k = i * 3; pp[k] = x + rnd(-.12, .12); pp[k + 1] = .08; pp[k + 2] = z; pv[k] = rnd(-1, 1) * (.5 + v * .06) + Math.sign(x - S.x) * v * .05; pv[k + 1] = rnd(.5, 1) * (.8 + v * .12); pv[k + 2] = v * rnd(.25, .7); pl[i] = rnd(.7, 1); } };
 
@@ -413,10 +439,10 @@ const rtR = new T.WebGLRenderTarget(4, 4, { ...HF, generateMipmaps: true, minFil
 const rtB = new T.WebGLRenderTarget(4, 4, { ...HF, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, depthBuffer: false });
 const rtG = new T.WebGLRenderTarget(4, 4, { ...HF, depthBuffer: false });
 U.refl.value = rtR.texture;
-const F = { col: { value: rtS.texture }, dep: { value: rtS.depthTexture }, bright: { value: rtB.texture }, rays: { value: rtG.texture }, sunUV: { value: new T.Vector3 }, iP: { value: new T.Matrix4 }, VP: { value: new T.Matrix4 }, iV: { value: new T.Matrix4 }, blur: { value: 0 }, cx: { value: 0 }, asp: { value: 1 }, time: U.time, rc: { value: V3(1.25, .7, .36) } };
+const F = { col: { value: rtS.texture }, dep: { value: rtS.depthTexture }, bright: { value: rtB.texture }, rays: { value: rtG.texture }, sunUV: { value: new T.Vector3 }, iP: { value: new T.Matrix4 }, VP: { value: new T.Matrix4 }, iV: { value: new T.Matrix4 }, blur: { value: 0 }, cx: { value: 0 }, asp: { value: 1 }, time: U.time, rc: { value: V3(1.25, .7, .36) }, wg: { value: 0 }, nt: U.nt, cr: { value: new T.Matrix3 }, eye: { value: new T.Vector3 } };
 const fsq = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))); fsq.frustumCulled = false; const oc = new T.Camera;
 const pass = fs => new T.ShaderMaterial({ uniforms: F, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 uv0;void main(){uv0=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
-  fragmentShader: 'varying vec2 uv0;uniform sampler2D col,dep,bright,rays;uniform vec3 sunUV,rc;uniform mat4 iP,VP,iV;uniform float blur,cx,asp,time;' + fs });
+  fragmentShader: 'varying vec2 uv0;uniform sampler2D col,dep,bright,rays;uniform vec3 sunUV,rc;uniform mat4 iP,VP,iV;uniform float blur,cx,asp,time,wg,nt;uniform mat3 cr;uniform vec3 eye;' + fs });
 const brightP = pass(`void main(){vec3 c=min(texture2D(col,uv0).rgb,vec3(12.));float sk=step(.99999,texture2D(dep,uv0).x);vec2 d=(uv0-sunUV.xy)*vec2(asp,1.);
   gl_FragColor=vec4(max(c-1.1,0.)*mix(1.,.35,sk),sk*exp(-dot(d,d)*9.));}`);
 // [10] Volumetric light: quét tia từ mặt trời, bị cây và nhà che
@@ -428,14 +454,25 @@ const finalP = pass(`
   bool own(vec3 p){return abs(p.x-cx)<1.25&&abs(p.z)<2.5&&p.y<2.&&p.y>.12;}
   vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
   float h(vec2 p){return fract(sin(dot(p,vec2(12.98,78.23)))*43758.5);}
+  // hạt nước đọng trên kính lái, cần gạt quét theo chu kỳ
+  vec4 drop(vec2 g,float sz,float sd,float lv){vec2 q=g/sz,id=floor(q),f=fract(q)-.5;float a=h(id+sd),b=h(id+sd+7.3);f-=(vec2(h(id+sd+3.1),h(id+sd+5.7))-.5)*.45;f.y*=.8;
+    float gr=lv<0.?fract(time*.05+a):smoothstep(.3+a*2.2,.45+a*2.2,lv),r=(.1+.24*b*b)*smoothstep(0.,.15,gr)*step(a,lv<0.?.62:.9),l=length(f);if(r<.02)return vec4(0.);
+    return vec4(f/r,smoothstep(r,r*.8,l),l/r);}
   void main(){
     float d=texture2D(dep,uv0).x;vec3 c=texture2D(col,uv0).rgb,p=wpos(uv0,d);
     // [11] Motion blur theo độ sâu, chừa xe của người chơi
     if(d<.99999&&!own(p)&&blur>.001){vec4 q=VP*vec4(p-vec3(0.,0.,blur),1.);vec2 v=uv0-(q.xy/q.w*.5+.5);float l=length(v);v*=min(1.,.07/max(l,1e-5));
       float w=1.,j=h(gl_FragCoord.xy)-.5;for(int i=1;i<9;i++){vec2 s=uv0-v*(float(i)+j)/8.;float ds=texture2D(dep,s).x;if(!own(wpos(s,ds))){c+=min(texture2D(col,s).rgb,vec3(8.));w+=1.;}}c/=w;}
+    if(wg>.01&&(p.z<-1.08||d>.99999)){vec3 r=cr*(wpos(uv0,.5)-eye);vec2 g=r.xy/max(-r.z,.05)*.8;float lv=-1.,arm=0.;
+      for(int i=0;i<2;i++){vec2 k=g-vec2(i==0?.13:.78,-.33);float R=length(k),an=atan(k.y,k.x),s=(3.0-an)/1.75;if(R<.6){float ph=fract(time/1.5),cu=3.0-1.75*(.5-.5*cos(6.2832*ph));
+          if(s>0.&&s<1.&&R>.1){float f=acos(1.-2.*s)/6.2832,q=min(fract(ph-f),fract(ph+f))*1.5;lv=lv<0.?q:min(lv,q);}
+          float da=abs(R*sin(an-cu));if(cos(an-cu)>0.)arm=max(arm,smoothstep(R>.12?.0062:.004,.0035,da)*smoothstep(.6,.594,R));}}
+      vec4 q=drop(g,.034,1.,lv);if(q.z<.05)q=drop(g*mat2(.8,.6,-.6,.8),.019,31.,lv);
+      if(q.z>.01){vec2 o=q.xy*vec2(1.,asp)*.05*(.5+q.w);vec3 e=texture2D(col,clamp(uv0-o,.002,.998)).rgb;e=min(e,vec3(6.))*(.8+.5*smoothstep(.2,-.7,q.y))*mix(1.,.6,smoothstep(.6,1.,q.w));c=mix(c,e,q.z*wg*.9);}
+      c=mix(c,vec3(.006,.007,.008),arm*min(1.,wg*2.));}
     vec3 b=textureLod(bright,uv0,1.5).rgb*.3+textureLod(bright,uv0,3.).rgb*.25+textureLod(bright,uv0,4.5).rgb*.2;
     float r=texture2D(rays,uv0).r;
-    c+=b*.45+r*rc*.5;
+    c+=b*mix(.45,.8,nt)+r*rc*.5;
     // [12] Color grade: ACES, bóng ngả xanh, sáng ngả cam, viền tối, hạt phim
     c=aces(c*.92);float y=dot(c,vec3(.2126,.7152,.0722));
     c=mix(vec3(y),c,1.14);c+=mix(vec3(-.012,.008,.022),vec3(.03,.008,-.03),smoothstep(.08,.7,y));
@@ -448,9 +485,9 @@ const draw = (m, t) => { fsq.material = m; R.setRenderTarget(t); R.render(fsq, o
 const mir = new T.PerspectiveCamera, MIRROR = new T.Matrix4().makeScale(1, -1, 1), BIAS = new T.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1), clip = new T.Plane(new T.Vector3(0, 1, 0), .02);
 function reflect() {
   const p = cam.position, t = new T.Vector3(0, 0, -1).applyQuaternion(cam.quaternion).add(p);
-  mir.position.set(p.x, -p.y, p.z); mir.up.set(0, -1, 0); mir.lookAt(t.x, -t.y, t.z); mir.updateMatrixWorld(); mir.projectionMatrix.copy(cam.projectionMatrix); mir.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+  mir.position.set(p.x, -p.y, p.z); mir.up.set(0, -1, 0); U.ms.value = -1; mir.lookAt(t.x, -t.y, t.z); mir.updateMatrixWorld(); mir.projectionMatrix.copy(cam.projectionMatrix); mir.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
   U.reflM.value.copy(BIAS).multiply(mir.projectionMatrix).multiply(mir.matrixWorldInverse);
-  road.visible = roadH.visible = parts.visible = false; const cut = []; if (MAP) for (const o of [...live, ...act]) if (o.visible && o.position.z < (o.userData.car ? -130 : -230)) { o.visible = false; cut.push(o); } /* cao tốc: vật ở xa không cần soi bóng */ R.clippingPlanes = [clip]; R.setRenderTarget(rtR); R.render(scene, mir); R.clippingPlanes = []; parts.visible = true; for (const o of cut) o.visible = true; road.visible = !MAP; roadH.visible = !!MAP;
+  road.visible = roadH.visible = parts.visible = false; const rainV = rainO?.visible; if (rainO) rainO.visible = false; if (haloO) haloO.visible = false; const cut = []; if (MAP) for (const o of [...live, ...act]) if (o.visible && o.position.z < (o.userData.car ? -170 : -190)) { o.visible = false; cut.push(o); } /* cao tốc: vật ở xa không cần soi bóng */ R.clippingPlanes = [clip]; R.setRenderTarget(rtR); R.render(scene, mir); R.clippingPlanes = []; U.ms.value = 1; parts.visible = true; if (rainO) rainO.visible = rainV; if (haloO) haloO.visible = true; for (const o of cut) o.visible = true; road.visible = !MAP; roadH.visible = !!MAP;
 }
 /* ---------- buồng lái (góc nhìn thứ nhất) ---------- */
 const rtM = new T.WebGLRenderTarget(420, 120, HF), rtL = new T.WebGLRenderTarget(300, 176, HF), rtR2 = new T.WebGLRenderTarget(300, 176, HF), rearCam = new T.PerspectiveCamera(20, 3.5, .3, 95), sideCam = new T.PerspectiveCamera(30, 1.7, .1, 75); let cockpit, rearN = 0;
@@ -699,7 +736,7 @@ function scrDraw() { const g = scrC.g, w = 1024, h = 590, dz = max(0, (S.next - 
       g.fillStyle = on ? '#fff' : T1; fit(g, n, X, h + 90, 100, 23, 700); zone(X - 52, h, 104, 110, () => { MU.app = id; MU.full = false; }); });
     const x0 = 144 + A.length * 104, x1 = 780; if (MU.app == 'yt') { box(x0, h + 20, x1 - x0 - 16, 70, '#ffd21f', 18); g.fillStyle = '#11201f'; fit(g, 'Chọn video', (x0 + x1 - 16) / 2, h + 56, x1 - x0 - 40, 32, 800); zone(x0 - 6, h, x1 - x0, 110, () => self.ytLib?.()); } else { left(tr.n, x0, h + 40, 28, '#fff', x1 - x0 - 16, 700); left(MU.err ? 'Có lỗi' : MU.on ? 'Đang phát' : 'Đã dừng', x0, h + 74, 23, T1, x1 - x0 - 16); zone(x0 - 6, h, x1 - x0, 110, () => MU.app = tr.yt != null && self.ytCtl ? 'yt' : 'nhac'); }
     [[780, '#ffffff1c', () => mGo(-1)], [860, '#e5392b', () => mPlay()], [940, '#ffffff1c', () => mGo(1)]].forEach(([x, c, f], i) => { box(x, h + 20, 70, 70, c, 18); g.fillStyle = '#fff'; const X = x + 35, Y = h + 55, d = i - 1; if (i == 1 && MU.on) { g.fillRect(X - 15, Y - 18, 10, 36); g.fillRect(X + 5, Y - 18, 10, 36); } else { const k = d || 1; g.beginPath(); g.moveTo(X - 12 * k, Y - 18); g.lineTo(X + 14 * k, Y); g.lineTo(X - 12 * k, Y + 18); g.fill(); if (d) g.fillRect(X + 14 * d - 2, Y - 18, 5, 36); } zone(x - 4, h, 78, 110, f); });
-    const d = new Date; g.fillStyle = '#fff'; fit(g, `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`, 60, h + 56, 90, 36, 800); }
+    g.fillStyle = '#fff'; fit(g, wxT(), 60, h + 56, 90, 36, 800); }
   if (MU.app == 'yt') { const M = self.ytPos, D = tr.yt != null ? M?.duration : 0; if (D > 0) { const f = clamp(M.currentTime / D, 0, 1); g.fillStyle = '#ffffff38'; g.fillRect(0, h, w, 9); g.fillStyle = '#ff2a1f'; g.fillRect(0, h, w * f, 9); g.beginPath(); g.arc(clamp(w * f, 11, w - 11), h + 5, 11, 0, 7); g.fill(); HZ.unshift([0, h - 6, w, 24, x => { M.currentTime = clamp(x / w, 0, .995) * D; }]); } g.fillStyle = '#000'; g.fillRect(0, 0, w, h); if (!scrQuad()) { g.fillStyle = '#fff'; fit(g, 'Chạm để mở YouTube', w / 2, h / 2, 800, 64); } scrC.t.needsUpdate = true; return; }
   if (MU.full && MU.app == 'nhac' && mVid()) { vid(0, 0, w, h); if (!MU.on) { box(w / 2 - 60, h / 2 - 60, 120, 120, '#000000a0', 60); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(w / 2 - 20, h / 2 - 32); g.lineTo(w / 2 + 36, h / 2); g.lineTo(w / 2 - 20, h / 2 + 32); g.fill(); } box(w - 200, 16, 184, 72, '#000000a0', 20); g.fillStyle = '#fff'; fit(g, 'Thu nhỏ', w - 108, 52, 150, 34, 700); zone(w - 200, 0, 200, 110, () => MU.full = false); zone(0, 0, w, h, () => mPlay()); scrC.t.needsUpdate = true; return; }
   let q = g.createLinearGradient(0, 0, w, h); q.addColorStop(0, '#1b2029'); q.addColorStop(1, '#0c0e13'); g.fillStyle = q; g.fillRect(0, 0, w, h);
@@ -721,7 +758,7 @@ function scrDraw() { const g = scrC.g, w = 1024, h = 590, dz = max(0, (S.next - 
 /* Bốn góc phần video của màn hình trong ca bin, tính ra điểm ảnh trên trang; null khi không thấy hoặc quá nhỏ để bấm */
 const qv = new T.Vector3; function scrQuad() { if (!S.fp || S.mode != 'run' || !cockpit.sup || !cockpit.tabM) return null; const m = cockpit.tabM, Q = [[0, 0], [1024, 0], [1024, 588], [0, 588]].map(([x, y]) => { qv.set((x / 1024 - .5) * TB.w, (.5 - y / 700) * TB.h, 0).applyMatrix4(m.matrixWorld); qv.y += hOff(qv.x, qv.z); qv.project(cam); return qv.z < 1 ? [(qv.x + 1) / 2 * W, (1 - qv.y) / 2 * H] : null; }); return Q.every(Boolean) && (Q[1][0] - Q[0][0]) * Math.tan(cam.fov * PI / 360) / Math.tan(FOV() * PI / 360) >= 296 && Q[1][0] < W + 4 ? Q : null; }
 const view_ = () => S.view, scrTap = (x, y) => { const z = HZ.find(([a, b, c, d]) => x >= a && x < a + c && y >= b && y < b + d); if (z) { z[4](x, y); scrC.k = ''; } return !!z; };
-function scrStep() { if (!scrC || $('scr').hidden && !(S.fp && cockpit.sup)) return; const k = [MU.app, MU.on, MU.cur, MU.list.length, MU.vol, MU.err, MU.full, S.money, S.star, S.order?.to, S.view, $('snd').textContent, floor(Date.now() / 6e4), MU.app == 'map' ? Math.round((S.next - U.dist.value) / WS() / 10) + '|' + Math.ceil(S.time) : MU.app == 'xe' ? Math.round(S.v * 3.6) + '|' + S.g + Math.round((S.rpm || 0) / 100) : MU.on ? MU.app == 'nhac' ? performance.now() : MU.app == 'yt' ? floor(performance.now() / 500) : 1 : mEl?.currentTime].join(); if (k != scrC.k) { scrDraw(); scrC.k = k; } }
+function scrStep() { if (!scrC || $('scr').hidden && !(S.fp && cockpit.sup)) return; const k = [MU.app, MU.on, MU.cur, MU.list.length, MU.vol, MU.err, MU.full, S.money, S.star, S.order?.to, S.view, $('snd').textContent, floor(WX.h * 12), MU.app == 'map' ? Math.round((S.next - U.dist.value) / WS() / 10) + '|' + Math.ceil(S.time) : MU.app == 'xe' ? Math.round(S.v * 3.6) + '|' + S.g + Math.round((S.rpm || 0) / 100) : MU.on ? MU.app == 'nhac' ? performance.now() : MU.app == 'yt' ? floor(performance.now() / 500) : 1 : mEl?.currentTime].join(); if (k != scrC.k) { scrDraw(); scrC.k = k; } }
 function scrShow(on) { if (!on) self.ytHide?.(); $('scr').hidden = !on; $('mh').setAttribute('aria-expanded', on); if (on && MU.app == 'map' && !MU.on) MU.app = 'nhac'; scrC.k = ''; scrStep(); }
 const RC_ = new T.Raycaster; function scrHit(e) { // chạm thẳng vào màn hình trong ca bin
   if (!S.fp || S.mode != 'run' || !cockpit.tabM) return; { const a = cam.rotation.x, y = cam.position.y; cam.rotation.x = a - Math.atan(S.slope || 0); cam.position.y = y - hOff(S.x, cam.position.z); cam.updateMatrixWorld(); RC_.setFromCamera(new T.Vector2(e.clientX / W * 2 - 1, 1 - e.clientY / H * 2), cam); cam.rotation.x = a; cam.position.y = y; cam.updateMatrixWorld(); } const h = RC_.intersectObject(cockpit.tabM, false)[0]; if (!h) return; if (scrQuad()) { scrTap(h.uv.x * 1024, (1 - h.uv.y) * 700); scrStep(); } else scrShow(true); }
@@ -851,9 +888,10 @@ function cockpitUI() {
 }
 let q = 1, W, H; const FOV = () => S.fp ? W < H ? 80 : 66 : W < H ? 66 : 56;
 function size() { W = innerWidth; H = innerHeight; const d = min(devicePixelRatio || 1, 2, Math.sqrt(2.3e6 / (W * H))) * q; R.setPixelRatio(d); R.setSize(W, H, false); const w = max(2, floor(W * d)), h = max(2, floor(H * d)), w2 = max(1, w >> 1), h2 = max(1, h >> 1);
-  rtS.setSize(w, h); for (const r of [rtR, rtB, rtG]) r.setSize(w2, h2); cam.aspect = W / H; cam.fov = FOV(); cam.updateProjectionMatrix(); F.asp.value = W / H; if (tabG) tabFit(); parts.material.uniforms.h.value = h; }
+  rtS.setSize(w, h); for (const r of [rtR, rtB, rtG]) r.setSize(w2, h2); cam.aspect = W / H; cam.fov = FOV(); cam.updateProjectionMatrix(); F.asp.value = W / H; if (tabG) tabFit(); parts.material.uniforms.h.value = h; haloO.material.uniforms.h.value = h; }
 function render() {
-  cam.updateMatrixWorld(); U.fp.value = 0; R.shadowMap.needsUpdate = true; if (cockpit) cockpit.G.visible = false; const eu = S.fp && taxi.userData.ex ? taxi.userData : null; if (eu) { eu.ex.position.y = 0; eu.dr.visible = true; } if (U.wet.value) { U.ron.value = 1; reflect(); } else { U.ron.value = 0; R.shadowMap.needsUpdate = true; } if (S.fp) { rearView(); if (eu) { eu.ex.position.y = EXY; eu.dr.visible = false; } rearN++; cockpit.G.visible = true; U.fp.value = 1; } R.setRenderTarget(rtS); R.render(scene, cam);
+  cam.updateMatrixWorld(); U.fp.value = 0; R.shadowMap.needsUpdate = true; if (cockpit) cockpit.G.visible = false; const eu = S.fp && taxi.userData.ex ? taxi.userData : null; if (eu) { eu.ex.position.y = 0; eu.dr.visible = true; } if (U.wet.value) { U.ron.value = U.wet.value; reflect(); } else { U.ron.value = 0; R.shadowMap.needsUpdate = true; } if (S.fp) { rearView(); if (eu) { eu.ex.position.y = EXY; eu.dr.visible = false; } rearN++; cockpit.G.visible = true; U.fp.value = 1; } R.setRenderTarget(rtS); R.render(scene, cam);
+  F.wg.value = S.fp ? U.rn.value * (1 - WX.dim) : 0; F.eye.value.copy(cam.position); wxM.makeRotationFromEuler(wxE.set(S.pitch * .4 + Math.atan(S.slope || 0), taxi.rotation.y, 0, 'YXZ')); F.cr.value.setFromMatrix4(wxM).transpose();
   F.iP.value.copy(cam.projectionMatrixInverse); F.iV.value.copy(cam.matrixWorld); F.VP.value.copy(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
   const s = cam.position.clone().addScaledVector(SUN, 500).project(cam); F.sunUV.value.set(s.x * .5 + .5, s.y * .5 + .5, s.z < 1 ? 1 : 0);
   draw(brightP, rtB); draw(rayP, rtG); draw(finalP, null);
@@ -866,7 +904,7 @@ const road = new T.Mesh(new T.PlaneGeometry(14, 500).rotateX(-PI / 2).translate(
 { const b = new B; seed = 91; for (let i = 0; i < 46; i++) { const x = srr(-190, 170); if (abs(x - 45) > 16) b.box('#6a6470', x, 0, srr(-330, -270), srr(9, 20), srr(30, 110), 14); }
   for (const [w, y, h] of [[17, 40, 80], [13, 95, 40], [9, 125, 34], [4, 150, 26]]) b.box('#6a6470', -62, y, -300, w, h, w); // cụm tháp cao ven sông
   b.add(CYL, '#6a6470', -118, 45, -290, 0, 0, 0, 9, 118, 7); b.add(CYL, '#6a6470', -112, 72, -290, 0, 0, 0, 11, 1.5, 11);
-  const o = mesh(b, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), false); o.receiveShadow = false; scene.add(o); city0 = o; }
+  const o = mesh(b, std({ vertexColors: true, roughness: 1 }, s => s.replace('#include <opaque_fragment>', 'if(uNt>.01&&abs(normal.y)<.7){vec2 g=vec2((vW.x+vW.z)/2.6,vW.y/3.4),f=fract(g);float h=h21(floor(g));outgoingLight+=uNt*step(.6,h)*step(.2,f.x)*step(f.x,.8)*step(.3,f.y)*step(f.y,.8)*mix(vec3(1.1,.66,.3),vec3(.6,.75,.95),step(.88,h))*.7;}\n#include <opaque_fragment>')), false); o.receiveShadow = false; scene.add(o); city0 = o; }
 /* ---------- map cao tốc: 3 làn + làn dừng khẩn cấp, dải phân cách, chiều ngược lại ở bên trái ---------- */
 const ZH = ['Đường dẫn cao tốc', 'Đồng lúa', 'Cầu Long Thành', 'Rừng cao su', 'Khu công nghiệp'], ZLH = 20, LANE = { 1: [-5, -1.4, 2.2], '-1': [-10.2, -13.8, -17.4] };
 const dirt = s => s.replace('#include <color_fragment>', '#include <color_fragment>\nvec3 q=vec3(vW.xy,vW.z-uDist);diffuseColor.rgb*=.72+.42*fbm(q.zy*vec2(.9,.6)+q.x*.7);');
@@ -913,7 +951,7 @@ const roadHF = s => 'uniform vec3 uRC[2],uRD[2];uniform vec4 uRS[2];uniform floa
   a*=1.-.13*(1.-rS.x*.5)*exp(-pow(abs(abs(abs(fract((lx+3.2)/3.6)-.5)*3.6)-.85)/.35,2.));
   a=mix(a,rD*(.8+.4*n2),rS.y*clamp(smoothstep(1.5,7.,abs(lx))*.8+smoothstep(.45,.75,fbm(q*vec2(.55,.06)+9.))*.75,0.,1.)*(.35+.65*n1));
   a*=mix(.8,1.,smoothstep(0.,.008,cr)); a*=1.-.7*(1.-smoothstep(.12,.2,abs(bd))); a*=1.-.35*step(uTn.x,-q.y)*step(-q.y,uTn.y);`)
-  .replace('mix(.62+.25*n1,.05,pud)', 'mix(mix(.86,.6,rS.w)+.12*n1,.05,pud)')
+  .replace('mix(mix(.62+.25*n1,.3,uRn),.05,pud)', 'mix(mix(mix(.86,.6,rS.w)+.12*n1,.3,uRn),.05,pud)')
   .replace('float dash=step(fract(q.y/9.),.42),ln=(1.-smoothstep(.06,.08,abs(abs(q.x)-3.5)))*dash;', 'float dash=step(fract(q.y/15.),.42),ln=max((1.-smoothstep(.07,.09,min(abs(lx+3.2),abs(lx-.4))))*dash,1.-smoothstep(.1,.12,abs(lx-4.)));')
   .replace('float mid=1.-smoothstep(.05,.07,abs(abs(q.x)-.16));', 'float mid=1.-smoothstep(.08,.1,abs(lx+6.6));').replace('step(mod(q.y,240.),4.)', '0.').replace('smoothstep(6.2,7.,abs(vW.x))', 'smoothstep(6.4,7.,abs(lx))');
 
@@ -1118,21 +1156,75 @@ const hSign = (() => { const M = f => new T.MeshStandardMaterial({ map: cv(256, 
 const hillOf = s => { const F_ = SCL * L, m = floor(s / F_), h = MAP == 2 ? HILL[m % VS_.length] : 0; return h ? [m * F_ - h[1], h[2]] : hillAt(m * F_ + 800)[0] ? [m * F_, F_] : 0; };
 const signStep = d => hSign.forEach((g, i) => { g.visible = false; if (!MAP) return; for (const q of [d - 30, d + 700]) { const h = hillOf(max(0, q)); if (!h) continue; const z = d - h[0] - (i ? h[1] / 2 + (i - 1) * 110 : 70); if (z < 25 && z > -520) { g.visible = true; g.position.z = z; return; } } });
 const YUP = V3(0, 1, 0); let envKey = '', headA = 0;
+/* ---------- thời tiết và giờ trong ngày: một ngày trôi trong khoảng 10 phút, sáng, trưa, hoàng hôn, đêm, thỉnh thoảng có mưa rào ---------- */
+const WX = { h: 15, auto: true, rt: 40, n: 0, r: 0, dim: 0, next: 12, tex: {}, q: 0 }, LPS = {}, wxM = new T.Matrix4, wxE = new T.Euler;
+const WXS = { // chân trời, giữa, đỉnh, quầng sáng, mây sáng, mây tối, lượng mây
+  mua: [[.56, .61, .66], [.33, .37, .42], [.2, .23, .28], [.1, .1, .1], [.62, .66, .7], [.26, .29, .33], .8],
+  hoang: [[1.0, .47, .24], [.46, .27, .42], [.09, .1, .26], [1.5, .55, .2], [1.35, .5, .36], [.26, .19, .3], .7],
+  dem: [[.085, .075, .1], [.02, .028, .062], [.006, .01, .028], [.02, .025, .035], [.1, .1, .13], [.03, .03, .045], .45],
+  demmua: [[.075, .068, .075], [.03, .032, .042], [.014, .016, .024], [0, 0, 0], [.07, .066, .072], [.03, .03, .036], .9] };
+const wxKey = () => U.nt.value > .5 ? U.rn.value > .5 ? 'demmua' : 'dem' : U.rn.value > .5 ? 'mua' : '';
+// ánh sáng nền cho từng kiểu trời, nướng sẵn một lần lúc tải
+function wxTex(all) { if (all) for (const k in WXS) { const u = envM.uniforms; ['hor', 'mid', 'top', 'gl', 'cl', 'cd'].forEach((n, i) => u[n].value.set(...WXS[k][i])); u.ca.value = WXS[k][6]; u.mt.value.set(0, 0, 0, 0); u.hv.value = -1; WX.tex[k] = pmG.fromScene(envS, 0, .1, 50).texture; } return WX.tex[wxKey()]; }
+function wxLight(u, dim) { const n = U.nt.value, r = U.rn.value; u.nt.value = n; u.disc.value = 1 - r; if (!n && !r) return;
+  const mx = (k, w) => { ['hor', 'mid', 'top', 'gl', 'cl', 'cd'].forEach((q, i) => { const v = u[q].value, c = WXS[k][i]; v.set(lerp(v.x, c[0], w), lerp(v.y, c[1], w), lerp(v.z, c[2], w)); }); u.ca.value = lerp(u.ca.value, WXS[k][6], w); };
+  mx('mua', r); mx('hoang', wxDusk() * (1 - .75 * r)); mx('dem', ss(.15, 1, n) * (1 - r)); mx('demmua', ss(.15, 1, n) * r); u.mc.value.multiplyScalar(1 - .93 * n);
+  const c = sunL.color; sunL.intensity *= 1 - .8 * r; { const k = wxDusk(); c.setRGB(lerp(c.r, 1, k), lerp(c.g, .5, k), lerp(c.b, .26, k)); sunL.intensity *= 1 - ss(.12, .5, n); } c.setRGB(lerp(c.r, .8, r), lerp(c.g, .88, r), lerp(c.b, 1, r)); sunL.intensity += .5 * (1 - .75 * r) * (1 - dim * .9) * ss(.55, 1, n); const m = ss(.45, .6, n); c.setRGB(lerp(c.r, .55, m), lerp(c.g, .7, m), lerp(c.b, 1, m)); }
+// trời tối dần từ 17 giờ 30 tới 19 giờ, sáng dần từ 4 giờ 50 tới 6 giờ 20
+const wxN = h => h > 12 ? ss(17.5, 19, h) : 1 - ss(4.85, 6.35, h), wxDusk = () => { const n = U.nt.value; return ss(0, .3, n) * (1 - ss(.35, .8, n)); };
+const wxSun = () => { const n = U.nt.value; return n < .5 ? 1 - .9 * ss(0, .4, n) : .1 + .9 * ss(.55, 1, n); }; // mặt trời lặn rồi trăng lên
+const wxEnv = e => { const n = U.nt.value, r = U.rn.value, d = r > .5 ? .85 : e * lerp(1, .62, min(1, r * 2)); return n > .5 ? 1.5 : d * lerp(1, .15, ss(0, .5, n)); }; // khớp độ sáng hai bên lúc đổi ánh sáng nền
+// thời tiết hoàn toàn ngẫu nhiên: chừng nửa phút tới hơn hai phút lại gieo một lần, ra khô, mưa nhỏ hay mưa to đều được và có thể lặp lại
+const wxRoll = () => { rainSet(random() < .6 ? 0 : rnd(.35, 1.25)); WX.rt = rnd(30, 150); };
+const rainSet = r => { r = min(1, r); if (r == WX.r) return; const o = WX.r; WX.r = r; if (r) { if (!o) WX.q = q; } else if (q < WX.q) { q = WX.q; size(); } }; // tạnh mưa thì trả lại độ nét
+function wxDay(dt) { if (!WX.auto || S.mode != 'run') return; WX.h = (WX.h + dt / 30 * (U.nt.value > .9 ? 1.6 : 1)) % 24; WX.n = wxN(WX.h); if ((WX.rt -= dt) < 0) wxRoll(); }
+const setSky = (k, now) => { WX.auto = false; WX.n = k >> 1; WX.r = k & 1; WX.h = WX.n ? 21 : 10; if (now) { U.nt.value = WX.n; U.rn.value = WX.r; envKey = ''; } }; // chỉ dùng khi kiểm tra
+const wxT = () => { const m = floor(WX.h * 12) * 5; return `${floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+function wxStep(dt) { wxDay(dt); const go = (u, t, s) => { u.value += clamp(t - u.value, -dt / s, dt / s); }; go(U.nt, WX.n, 3); go(U.rn, WX.r, WX.auto ? 9 : 3); U.cx.value = S.x; const n = U.nt.value, d = U.dist.value;
+  if (n > 0) { const n0 = max(0, floor(d / L) - 3); U.lz.value = d - n0 * L - 20; MAP ? U.lo.value.set(-7.6, 3.6, 11.95, 0) : U.lo.value.set(0, 5.8, 8.25, 6); for (let i = 0; i < 16; i++) { const m = n0 + i; U.lp.value[i] = MAP == 2 ? LPS[vKey(m)] || 0 : MAP ? 1 : +(floor(m / ZL) % 5 != 1); } }
+  // chớp nhẹ rồi sấm rền theo sau
+  U.fl.value *= Math.exp(-dt * 4); if (WX.r && U.rn.value > .9 && WX.dim < .1 && (WX.next -= dt) < 0) { WX.next = rnd(22, 50); U.fl.value = rnd(.25, .5) * (n > .5 ? 1 : .5); if (eng && AC.state == 'running') eng.thunder(rnd(.8, 2.6)); } skyMat.uniforms.fl.value = U.fl.value; parts.material.uniforms.k.value = lerp(1 - .25 * U.rn.value, .16, n);
+  const r = U.rn.value * (1 - WX.dim), u = rainO.material.uniforms; rainO.visible = r > .02; if (rainO.visible) { const v = S.v * WS(); u.vel.value.set(.8, -10, v); u.off.value.addScaledVector(u.vel.value, dt); const b = u.box.value; u.off.value.set(u.off.value.x % b.x, u.off.value.y % b.y, u.off.value.z % b.z); u.am.value = r; u.fp.value = +S.fp; } }
+// hạt mưa: 3600 vệt trong khối quanh máy quay, càng chạy nhanh vệt càng xiên về phía mình
+const rainO = (() => { const N = 3600, a = new Float32Array(N * 12), c = new Float32Array(N * 8), id = new Uint16Array(N * 6); for (let i = 0; i < N; i++) { const s = [random(), random(), random()]; for (let k = 0; k < 4; k++) { a.set(s, (i * 4 + k) * 3); c.set([k & 1 ? 1 : -1, k >> 1], (i * 4 + k) * 2); } id.set([0, 1, 2, 2, 1, 3].map(k => k + i * 4), i * 6); }
+  const g = new T.BufferGeometry; g.setAttribute('position', new T.BufferAttribute(a, 3)); g.setAttribute('cr', new T.BufferAttribute(c, 2)); g.setIndex(new T.BufferAttribute(id, 1));
+  const o = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { vel: { value: V3(0, -10, 0) }, off: { value: V3(0, 0, 0) }, box: { value: V3(22, 11, 34) }, am: { value: 0 }, fp: { value: 0 }, uCx: U.cx, uNt: U.nt },
+    vertexShader: `attribute vec2 cr;uniform vec3 vel,off,box;uniform float am,uCx,uNt,fp;varying float a;varying vec2 e;varying vec3 cl;
+    void main(){vec3 C=cameraPosition+vec3(0.,1.,-13.),p=mod(position*box+off-C,box)-box*.5+C,V=vel*vec3(1.,1.,.55)*.03;float vl=length(V);V*=min(1.,1.3/vl);vec3 m=p-V*.5;
+      float ds=distance(m,cameraPosition);vec3 sd=normalize(cross(V,m-cameraPosition));p+=V*(cr.y-.5)+sd*cr.x*(.0035+ds*.00085);
+      a=am*smoothstep(.6,2.5,ds)*(1.-smoothstep(16.,28.,ds))*mix(.17,.36,uNt)*(.8+.4*fract(position.x*37.));e=vec2(cr.x,cr.y);
+      if(abs(m.x-uCx)<1.15&&m.z>-1.25&&m.z<2.4&&m.y<cameraPosition.y+3.*fp)a=0.;
+      vec3 h=m-vec3(uCx,.75,-2.2);float k=h.x/(2.3-h.z*.3),l=h.z<0.?exp(-k*k)*exp(-pow((h.y-.1)/(1.2-h.z*.16),2.)):0.;cl=mix(vec3(.72,.77,.82),vec3(.1,.1,.11)+vec3(1.1,1.02,.88)*l,uNt);
+      gl_Position=a<.002?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader: `varying float a;varying vec2 e;varying vec3 cl;void main(){gl_FragColor=vec4(cl,a*(1.-e.x*e.x)*smoothstep(0.,.3,e.y)*smoothstep(1.,.7,e.y));}` }));
+  o.frustumCulled = false; o.renderOrder = 19; o.visible = false; scene.add(o); return o; })();
+// quầng đèn xe khác ban đêm: đỏ khi thấy đuôi, trắng khi thấy đầu
+const haloO = (() => { const N = 48, g = new T.BufferGeometry; g.setAttribute('position', new T.BufferAttribute(new Float32Array(N * 3), 3)); g.setAttribute('c', new T.BufferAttribute(new Float32Array(N * 3), 3));
+  const o = new T.Points(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { h: { value: 800 }, uNt: U.nt }, vertexShader: 'attribute vec3 c;varying vec3 k;uniform float h,uNt;void main(){k=c*uNt;vec4 p=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;gl_Position.z-=.0006*gl_Position.w;gl_PointSize=k.r+k.b<.01?0.:clamp(h*1.1/-p.z,3.,h*.2);}',
+    fragmentShader: 'varying vec3 k;void main(){float d=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(k*(exp(-d*d*26.)*2.2+exp(-d*4.2)*.35)*smoothstep(1.,.6,d),1.);}' })); o.frustumCulled = false; o.renderOrder = 18; scene.add(o); return o; })();
+function haloStep() { const n = U.nt.value; haloO.visible = n > .02; for (const o of act) if (o.userData.lb) o.userData.lb.visible = n > .3; if (!haloO.visible) return; const P = haloO.geometry.attributes.position, C = haloO.geometry.attributes.c, cz = cam.position.z, bx = U.bend.value; let i = 0; C.array.fill(0);
+  for (const o of act) { const u = o.userData, z = o.position.z; if (!o.visible || i > 46) continue; const near = z < cz ? 1 : -1, tail = u.dir * near > 0, l = u.truck ? 5.65 : u.car ? 2.1 : .95, w = u.truck ? .92 : u.car ? .68 : 0, Z = z + near * l, k = max(0, abs(Z) - 4) ** 2, y = (u.truck ? 1 : u.car ? .72 : .8) + hOff(o.position.x, Z) + bx.y * k;
+    for (const s of w ? [-w, w] : [0]) { P.setXYZ(i, o.position.x + s + bx.x * k, y, Z); tail ? C.setXYZ(i, 1.3, .07, .04) : C.setXYZ(i, 2.2, 2.05, 1.7); i++; } } P.needsUpdate = C.needsUpdate = true; }
+// vệt sáng đèn pha của xe khác hắt xuống đường
+const beamG = new T.PlaneGeometry(1, 1, 1, 6).rotateX(-PI / 2), beamM = new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, color: new T.Color(.2, .18, .145), polygonOffset: true, polygonOffsetFactor: -3, map: cv(64, 128, g => { g.fillStyle = '#000'; g.fillRect(0, 0, 64, 128); for (const x of [22, 42]) { const q = g.createRadialGradient(x, 100, 2, x, 78, 46); q.addColorStop(0, '#bbb'); q.addColorStop(.5, '#555'); q.addColorStop(1, '#0000'); g.fillStyle = q; g.fillRect(0, 0, 64, 128); } const e = g.createLinearGradient(0, 0, 0, 128); e.addColorStop(0, '#000'); e.addColorStop(.35, '#0000'); e.addColorStop(.9, '#0000'); e.addColorStop(1, '#000'); g.fillStyle = e; g.fillRect(0, 0, 64, 128); }) });
+const beamOn = (o, l) => { const b = new T.Mesh(beamG, beamM); b.scale.set(l > 1.5 ? 4.6 : 2.6, 1, 15); b.position.set(0, .03, -l - 7.6); b.visible = false; o.userData.lb = b; o.add(b); };
+
 function envStep(d, v = 0, dt = 0) {
-  hillStep(d); signStep(d); let A = E0, B = E0, t = 0, dim = 0; U.wet.value = MAP ? 0 : 1;
+  hillStep(d); signStep(d); let A = E0, B = E0, t = 0, dim = 0; WX.dim = dim; U.wet.value = MAP ? U.rn.value : 1;
   if (MAP) { const [Z, Ln] = envZ(), n = Z.length, sl = SCL * L, D = max(0, d), i = floor(D / Ln), x = D - i * Ln, w = MAP == 2 ? 230 : 130, at = k => Z[(k % n + n) % n];
     if (MAP == 2) { const q = provAt(D), f = PF[q] * SCL * L, D0 = D % (VL * L), y = D0 - f, e = ((q < 19 ? PF[q + 1] : VS_.length) * SCL * L) - D0; if (e < w) A = VN[q], B = VN[(q + 1) % 20], t = (w - e) / w / 2; else if (y < w && D > w) A = VN[(q + 19) % 20], B = VN[q], t = .5 + y / w / 2; else A = B = VN[q]; } else if (x > Ln - w) A = at(i), B = at(i + 1), t = (x - Ln + w) / w / 2; else if (x < w && i > 0) A = at(i - 1), B = at(i), t = .5 + x / w / 2; else A = B = at(i); t = t * t * (3 - 2 * t);
     const lr = MAP == 2 ? sl : Ln, ir = floor(D / lr), j = D - ir * lr < lr / 2 && ir > 0 ? ir : ir + 1; [j - 1, j].forEach((q, k) => { const c = RD[MAP == 2 ? VS_[(q + VS_.length) % VS_.length].rd : at(q).rd]; U.rc.value[k].set(...c[0]); U.rs.value[k].set(...c[1]); U.rd.value[k].set(...c[2]); }); U.rb.value = j * lr;
     const cv = lerp(A.cv, B.cv, t), hl = lerp(A.hl, B.hl, t); let cr = sin(d / 610) + .7 * sin(d / 353 + 2); if (MAP == 2) { const q = D / sl * 4 - .5, a = floor(q), w = q - a, kn = i => { const x = VT[(i + VT.length) % VT.length] / 9; return x / (1 + abs(x) * .45); }; cr = lerp(kn(a), kn(a + 1), w * w * (3 - 2 * w)); cr *= ss(.1, .5, abs(cr)); } /* khúc cua theo hướng thật của quốc lộ */ U.bend.value.set(cr * (MAP == 2 ? .00026 : ss(.3, .85, abs(cr)) * .00036 * cv), /* đoạn thẳng xen giữa các khúc cua */ (sin(d / 520 + 1) * .6 + sin(d / 290) * .4) * .00006 * hl); headA += U.bend.value.x * 2 * v * dt;
     U.tun.value.set(1, 0); if (MAP == 2) { const i = floor(D / sl), E = VS_[i % VS_.length]; if (E.lk == 'ham') { const a = i * sl + E.at * L, b = a + E.len * L; U.tun.value.set(a, b); dim = ss(a - 25, a + 45, d) * (1 - ss(b - 70, b + 5, d)); } } }
   else U.bend.value.set(0, 0);
-  const daz = MAP == 2 ? .5 * sin(d / 7200 * PI) : 0;
+  WX.dim = dim; const daz = MAP == 2 ? .5 * sin(d / 7200 * PI) : 0;
   skyMat.uniforms.hv.value = MAP == 2 ? (max(0, d) / (VL * L)) % 1 : -1;
-  const key = `${U.h0.value.toFixed(0)}|${daz.toFixed(3)}|${MAP}|${A.sky}${A.az}|${B.az}|${t.toFixed(3)}|${dim.toFixed(2)}`; skyMat.uniforms.mt.value.w = headA; if (key == envKey) return; envKey = key; bakeEnv(A); bakeEnv(B);
+  const key = `${U.h0.value.toFixed(0)}|${daz.toFixed(3)}|${MAP}|${A.sky}${A.az}|${B.az}|${t.toFixed(3)}|${dim.toFixed(2)}|${U.nt.value.toFixed(3)}|${U.rn.value.toFixed(3)}`; skyMat.uniforms.mt.value.w = headA; if (key == envKey) return; envKey = key; bakeEnv(A); bakeEnv(B);
   const a = SKY[A.sky], b = SKY[B.sky], u = skyMat.uniforms, mixV = (o, p, q) => o.set(lerp(p[0], q[0], t), lerp(p[1], q[1], t), lerp(p[2], q[2], t));
   ['hor', 'mid', 'top', 'gl', 'cl', 'cd'].forEach((n, i) => mixV(u[n].value, a[i], b[i])); u.ca.value = lerp(a[6], b[6], t); mixV(u.mc.value, A.mc, B.mc); u.mt.value.set(lerp(A.mt[0], B.mt[0], t), lerp(A.mt[1], B.mt[1], t), lerp(A.mt[2], B.mt[2], t), headA);
-  SUN.copy(A.dir).lerp(B.dir, t).applyAxisAngle(YUP, daz).normalize(); if (SUN.y < .06) SUN.y = .06; sunL.position.set(0, 0, -28).addScaledVector(SUN, 130); mixV(sunL.color, a[7], b[7]); sunL.intensity = lerp(a[8], b[8], t) * (1 - dim * .9);
-  scene.environment = dim > .5 ? ENV_T : (t < .5 ? A : B).tex; scene.environmentIntensity = lerp(a[9], b[9], t) * (1 - dim * .5); const h = u.hor.value; scene.fog.color.setRGB(h.x * .69, h.y * .74, h.z * .82); scene.fog.density = lerp(A.fd, B.fd, t) * (1 - .5 * ss(6, 40, U.h0.value)) * (1 - .15 * U.hs.value[35]); /* lên cao thì trời trong, nhìn xa hơn */ F.rc.value.copy(u.gl.value).multiplyScalar(.85); }
+  SUN.copy(A.dir).lerp(B.dir, t).applyAxisAngle(YUP, daz).normalize(); SUN.y *= wxSun(); if (SUN.y < .06) SUN.y = .06; SUN.normalize(); sunL.position.set(0, 0, -28).addScaledVector(SUN, 130); mixV(sunL.color, a[7], b[7]); sunL.intensity = lerp(a[8], b[8], t) * (1 - dim * .9);
+  wxLight(u, dim, U.h0.value);
+  scene.environment = dim > .5 ? ENV_T : wxTex() || (t < .5 ? A : B).tex; scene.environmentIntensity = wxEnv(lerp(a[9], b[9], t)) * (1 - dim * .5); const h = u.hor.value; scene.fog.color.setRGB(h.x * .69, h.y * .74, h.z * .82); scene.fog.density = lerp(A.fd, B.fd, t) * (1 - .5 * ss(6, 40, U.h0.value)) * (1 - .15 * U.hs.value[35]) + U.rn.value * (MAP ? .0035 : .005); /* lên cao thì trời trong, nhìn xa hơn */ F.rc.value.copy(u.gl.value).multiplyScalar(.85 * (1 - .95 * max(U.rn.value, U.nt.value))); }
 
 const seaM = std({ color: 0x15586a, roughness: .2, metalness: .1 }, s => s.replace('#include <color_fragment>', `vec2 q=vec2(vW.x,vW.z-uDist);float sx=abs(vW.x+7.6)-17.2,w0=sin(uTime*.7+fbm(q*vec2(.02,.05))*9.),fo=smoothstep(.5,.62,fbm(q*vec2(.5,.16)+vec2(uTime*.12,0.)))*(1.-smoothstep(16.,34.+3.*w0,sx));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.42,.42),1.-smoothstep(14.,46.,sx));diffuseColor.rgb*=.8+.4*fbm(q*.03);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.86,.85),clamp(fo+(1.-smoothstep(.0,1.2,abs(sx-19.-2.*w0)))*.8,0.,1.)*step(sx,60.));`)
@@ -1141,7 +1233,7 @@ seaM.defines = { ...seaM.defines, SEA: 1 };
 let signV;
 function* bV(m, v) {
   const E = VS_[m], z = E.p, tien = E.lk == 'tien', q0 = m, V_ = m * 9 + v, K = kit(), { s, f, lf, ld, wt, gs, gl, beam, crown, palm } = K, part = v >= 10 ? v - 10 : -1, lk = part >= 0 ? (tien ? 'cau' : E.lk) : '', ham = lk == 'ham', br = !!lk && !ham && lk != 'long', last = part == E.len - 1, sea = new B, tl = new B, sh = new B, hb = new B, big = max(E.bL, E.bR) >= .5, extra = [], W = q => cos(PI * q / 40) ** 2, C_ = c => new T.Color(c), edge = o => o > 0 ? 9.6 : -24.8;
-  yield; const town = big || E.mR[0][0] == 'kcn'; K.side(br, !ham && lk != 'rong' && lk != 'nhattan' && (town || q0 == 0), (town || ham || lk == 'rong') ? 0 : 1); yield;
+  yield; const town = big || E.mR[0][0] == 'kcn'; const lamp_ = !ham && lk != 'rong' && lk != 'nhattan' && (town || q0 == 0); LPS['v' + m + '_' + v] = +lamp_; K.side(br, lamp_, (town || ham || lk == 'rong') ? 0 : 1); yield;
   if (!br && !ham) { for (const x of [7.75, -22.95]) for (let q = -17.5; q < 20; q += 5) { s.box('#eceae2', x, .42, q, .13, .72, .13); s.box('#d42a1c', x, .7, q, .135, .16, .135); } /* cọc tiêu sát mép đường */
     if (!town) { const o = q0 % 2 ? 1 : -1, x = edge(o) + o * 3.4; s.add(CYL, '#a7a297', x, 4.4, 0, 0, 0, 0, .15, 8.8, .15); s.box('#8d887c', x, 8.2, 0, 1.9, .14, .14); for (const w of [-.85, 0, .85]) for (let k = 0; k < 6; k++) { const a = k / 6, b = (k + 1) / 6, y = t => 8.35 - 3 * t * (1 - t); beam('#2c2e30', [x + w, y(a), 20 - 40 * a], [x + w, y(b), 20 - 40 * b], .018); } s.box('#d9d5c8', edge(1) - .75, .5, 8, .3, .9, .22); s.box('#c8302a', edge(1) - .75, .86, 8, .31, .2, .23); } yield; }
   const rp = q => v == 5 ? ss(20, -20, q) : v == 6 ? ss(-20, 20, q) : 1;
@@ -1354,7 +1446,7 @@ const target = d => { if (MAP == 2) { const c = d / L, m = floor(c / SCL), E = V
 
 const view = v => { S.view = v; S.fp = v && S.mode == 'run'; cam.near = S.fp ? .08 : .3; cam.fov = FOV(); cam.updateProjectionMatrix(); cockpit.G.visible = S.fp; taxi.userData.dr.visible = !S.fp; if (taxi.userData.ex) taxi.userData.ex.position.y = S.fp ? EXY : 0; /* mắt người lái cao hơn xe thật một chút: nâng nắp capô để thấy hai vai bánh trước */ $('cam').textContent = v ? 'Nhìn từ sau xe' : 'Nhìn từ ghế lái'; try { localStorage.taxiView = v ? 1 : 0; } catch { } };
 function start() { Object.assign(S, { mode: 'run', v: 0, thr: 0, brk: 0, money: 0, star: 5, time: 90, tM: 90, fair: 1, hit: 0, order: null, lv: 0, la: 0, st: 0, wh: 0, sig: 0, g: 0, gT: 0, rpm: 1000, key: false, x: 3.4, tx: 3.4 }); S.d0 = U.dist.value; target(U.dist.value + (MAP ? 700 * WS() : 170)); $('start').hidden = true; $('hud').hidden = false; guest.visible = true; view(S.view); say('Giữ Ga để chạy'); $('go').blur(); }
-const MSG = ['Phố vừa tạnh mưa, nắng chiều đang xuống. Né xe máy, sang làn phải rồi phanh dừng trong ô vàng để đón và trả khách.', 'Ba làn thông thoáng, không có xe máy, đạp được tới 480 km/h. Vượt xe tải và xe khách, rồi tấp vào làn dừng bên phải để đón và trả khách.', 'Theo quốc lộ 1 từ Sài Gòn ra Hà Nội, dựng từ địa hình thật: núi, biển, ruộng, phố ở đúng chỗ của từng tỉnh. Vào khúc cua nhớ tự đánh lái, không là xe trôi ra ngoài.'];
+const MSG = ['Đường phố Sài Gòn còn đọng nước. Né xe máy, sang làn phải rồi phanh dừng trong ô vàng để đón và trả khách.', 'Ba làn thông thoáng, không có xe máy, đạp được tới 480 km/h. Vượt xe tải và xe khách, rồi tấp vào làn dừng bên phải để đón và trả khách.', 'Theo quốc lộ 1 từ Sài Gòn ra Hà Nội, dựng từ địa hình thật: núi, biển, ruộng, phố ở đúng chỗ của từng tỉnh. Vào khúc cua nhớ tự đánh lái, không là xe trôi ra ngoài.'];
 function setCar(i, user) { CAR = i ? 1 : 0; cockpit.G.visible = false; cockpit = cockpits[CAR]; taxi = garage[CAR]; garage.forEach((g, k) => g.visible = k == CAR); document.querySelectorAll('#cars button').forEach((b, k) => b.setAttribute('aria-pressed', k == 1 - CAR)); view(S.view); if (user) try { localStorage.taxiCar = CAR; } catch { } }
 function setMap(m, user) { MAP = clamp(m | 0, 0, 2); if (MAP == 2 && user) U.dist.value = PF[+$('from').value || 0] * SCL * L; $('fromL').hidden = $('src').hidden = MAP != 2; vZ = -1; bq.length = 0; if (MAP == 2) vPlan(U.dist.value); envKey = ''; envStep(U.dist.value); city0.visible = !MAP; act = MAP ? [...cars.slice(0, 3), ...carsX.slice(0, 3), trucks[0], trucks[3]] : [...bikes.slice(0, 12), ...cars.slice(0, 3)]; for (const o of [...bikes, ...cars, ...carsX, ...trucks]) o.visible = false; road.visible = !MAP; roadH.visible = !!MAP;
   for (const g of farL.values()) farDrop(g); farL.clear(); fj = null; if (train) { train.visible = false; train.userData.s = -1; } if (MAP == 2) farStep(U.dist.value, 1e9);
@@ -1383,12 +1475,13 @@ function makeEngine(ctx, out) {
   const tone = ctx.createBiquadFilter(); tone.type = 'lowpass'; tone.Q.value = .5; tone.connect(comp); const bass = ctx.createBiquadFilter(); bass.type = 'lowshelf'; bass.frequency.value = 150; bass.gain.value = 4; bass.connect(tone); const bus = G(1, bass);
   const L_ = RPB.map(r => [1, 0].map(l => { const g = G(0, bus); return { g, s: loop(engBuf(ctx, r, l), g) }; }));
   const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = random() * 2 - 1;
-  const band = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = G(0, comp); b.connect(g); loop(nb, b); return { b, g }; }, wind = band('bandpass', 700, .5), tyre = band('lowpass', 190, .4); let pt = 0, pops = 0, next = 0;
+  const band = (type, f, q) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = G(0, comp); b.connect(g); loop(nb, b); return { b, g }; }, wind = band('bandpass', 700, .5), tyre = band('lowpass', 190, .4), rnH = band('highpass', 2600, .3), rnL = band('bandpass', 420, .5); let pt = 0, pops = 0, next = 0;
   const pop = (t, a) => { const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = nb; f.type = 'bandpass'; f.frequency.value = rnd(130, 320); f.Q.value = .7; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a * 2.2, t + .003); g.gain.exponentialRampToValueAtTime(.001, t + rnd(.05, .11)); s.connect(f).connect(g).connect(bass); s.start(t, random() * 1.5, .16); };
-  return { set(t, o) { const to = (p, v, k = .03) => p.setTargetAtTime(v, t, k), r = 600 + max(0, o.rpm - 1000) * .5, thr = o.shift ? .15 : o.thr;
+  const thunder = d => { const t = ctx.currentTime + d, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = nb; s.loop = true; f.type = 'lowpass'; f.frequency.setValueAtTime(260, t); f.frequency.exponentialRampToValueAtTime(60, t + 3.5); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.75, t + .12); g.gain.linearRampToValueAtTime(.3, t + .5); g.gain.linearRampToValueAtTime(.55, t + .85); g.gain.exponentialRampToValueAtTime(.001, t + 4); s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + 4.1); };
+  return { thunder, set(t, o) { const to = (p, v, k = .03) => p.setTargetAtTime(v, t, k), r = 600 + max(0, o.rpm - 1000) * .5, thr = o.shift ? .15 : o.thr;
     let i = 0; while (i < 3 && r > RPB[i + 1]) i++; const x = clamp(Math.log(r / RPB[i]) / Math.log(RPB[i + 1] / RPB[i]), 0, 1), up = clamp((r - 600) / 3600, 0, 1);
     L_.forEach((p, k) => { const w = k == i ? cos(x * PI / 2) : k == i + 1 ? sin(x * PI / 2) : 0; p.forEach((v, l) => { to(v.s.playbackRate, r / RPB[k], .045); to(v.g.gain, w * (l ? (1 - thr) * .7 : Math.sqrt(thr)), .05); }); });
-    to(tone.frequency, (420 + 750 * thr + 650 * up * (.35 + .65 * thr)) * (o.fp ? .8 : 1)); to(bus.gain, .5 + .3 * up + .28 * thr); to(wind.g.gain, min(.5, (o.v / 133) ** 1.7 * .34) * (o.fp ? .6 : 1), .1); to(wind.b.frequency, 450 + o.v * 9, .1); to(tyre.g.gain, min(.11, o.v * .002), .1); to(master.gain, o.on ? .8 : 0, .08);
+    to(tone.frequency, (420 + 750 * thr + 650 * up * (.35 + .65 * thr)) * (o.fp ? .8 : 1)); to(bus.gain, .5 + .3 * up + .28 * thr); to(wind.g.gain, min(.5, (o.v / 133) ** 1.7 * .34) * (o.fp ? .6 : 1), .1); to(wind.b.frequency, 450 + o.v * 9, .1); to(tyre.g.gain, min(.11, o.v * .002) + (o.rain || 0) * min(.1, o.v * .003), .1); to(rnH.g.gain, (o.rain || 0) * (o.fp ? .018 : .035), .3); to(rnL.g.gain, (o.rain || 0) * (o.fp ? .16 : .08), .3); to(master.gain, o.on ? .8 : 0, .08);
     if (o.on) { if (o.up == 1) pop(t + .02, 1.1); if (o.up == -1) pop(t + .03, .45); if (pt > .6 && o.thr < .4 && r > 2200) { pops = floor(rnd(3, 7)); next = t + .1; pt = 0; } if (pops && t > next) { pop(t, rnd(.45, 1)); pops--; next = t + rnd(.05, .17); } } if (o.thr > .8) pt = 1; else if (o.thr < .1 && !pops) pt = 0; } };
 }
 const K = {}; let drag = null, AC, eng;
@@ -1423,7 +1516,7 @@ function step(dt) {
   const near = run && S.next - U.dist.value < max(60, S.v * 2.5) * WS(), want = abs(S.tx - S.x) > .6 || abs(S.st) > .55 && abs(S.lv) > abs(S.dr) + .5 ? Math.sign(abs(S.st) > .55 ? S.st : S.tx - S.x) : near ? 1 : 0;
   if (want) { if (want != S.sig) { S.sig = want; S.sigP = 0; } S.sigT = .75; } else if ((S.sigT -= dt) <= 0) S.sig = 0;
   const pOn = S.on; S.sigP = (S.sigP || 0) + dt; S.on = S.sig && S.sigP % .66 < .36 ? S.sig : 0; if (run && !!S.on != !!pOn && S.sig) ding(S.on ? 1500 : 1100, .025, 'square', .05);
-  U.dist.value += S.v * dt * WS(); U.time.value += dt; const D = U.dist.value; stream(D); envStep(D, S.v * WS(), dt); if (MAP == 2) { vPlan(D); farStep(D, 1.4); vRun(2.2); trainStep(D, dt); for (const g of farL.values()) for (const o of g.children) if (o.name == 'spin') o.rotation.z += dt * 1.1; for (const g of live) for (const o of g.children) if (o.name == 'spin') o.rotation.z += dt * 1.3; const zi = provAt(D), sc = secAt(D / L), nm = sc.nm || sc.ln; if (run && nm && sc.mid != S.sm && (D / L) % SCL > (sc.lk ? sc.at - 8 : 5)) { S.sm = sc.mid; if (S.next - D > 350) say(nm, 3); } if (zi != S.zi) { if (run && S.zi != null && S.next - D > 350) say(VN[zi].n, 3); S.zi = zi; } }
+  U.dist.value += S.v * dt * WS(); U.time.value += dt; wxStep(dt); const D = U.dist.value; stream(D); envStep(D, S.v * WS(), dt); if (MAP == 2) { vPlan(D); farStep(D, 1.4); vRun(2.2); trainStep(D, dt); for (const g of farL.values()) for (const o of g.children) if (o.name == 'spin') o.rotation.z += dt * 1.1; for (const g of live) for (const o of g.children) if (o.name == 'spin') o.rotation.z += dt * 1.3; const zi = provAt(D), sc = secAt(D / L), nm = sc.nm || sc.ln; if (run && nm && sc.mid != S.sm && (D / L) % SCL > (sc.lk ? sc.at - 8 : 5)) { S.sm = sc.mid; if (S.next - D > 350) say(nm, 3); } if (zi != S.zi) { if (run && S.zi != null && S.next - D > 350) say(VN[zi].n, 3); S.zi = zi; } }
   const tu = taxi.userData, yaw = Math.atan2(S.lv, max(S.v, 4)), k = 1 - Math.exp(-dt * 7), fa = (S.v - S.pv) / max(dt, .001); S.pv = S.v;
   S.roll = lerp(S.roll, clamp(acc * .0022, -.04, .04), k); S.pitch = lerp(S.pitch, clamp(fa * -.0028, -.02, .045), k);
   taxi.position.x = S.x; taxi.rotation.y = S.fp ? -yaw * .3 : -yaw; tu.body.rotation.z = S.roll; tu.body.rotation.x = S.pitch; tu.body.position.y = sin(U.time.value * 19) * .003 * min(1, S.v / 10);
@@ -1456,15 +1549,15 @@ function step(dt) {
     else if (z > 12) { if (S.order) { target(D + ((MAP ? 500 : 150) + stopD(S.v)) * WS()); S.star = max(1, S.star - .3); say('Lố rồi, trả khách ở chỗ sau'); } else { target(D + ((MAP ? 500 : 150) + stopD(S.v)) * WS()); say('Lỡ khách rồi'); } }
     if (S.time <= 0) over(); }
   // nước văng từ bốn bánh
-  if (S.v > 5 && !MAP) for (const wz of [-1.1, 1.4]) for (const wx of [-.85, .85]) if (random() < S.v * dt * 3.4) spray(S.x + wx, wz, S.v > 16 ? 2 : 1, S.v);
+  if (S.v > 5 && (!MAP || U.rn.value > .5 && WX.dim < .5)) for (const wz of [-1.1, 1.4]) for (const wx of [-.85, .85]) if (random() < S.v * dt * 3.4) spray(S.x + wx, wz, S.v > 16 ? 2 : 1, S.v);
   for (let i = 0; i < NP; i++) if (pl[i] > 0) { const k = i * 3; pv[k + 1] -= 7 * dt; pp[k] += pv[k] * dt; pp[k + 1] += pv[k + 1] * dt; pp[k + 2] += pv[k + 2] * dt; pl[i] -= dt * 1.7; if (pp[k + 1] < 0) pl[i] = 0; }
   partG.attributes.position.needsUpdate = partG.attributes.life.needsUpdate = true;
-  F.blur.value = (min(S.v, 12) * .02 + S.v * .0075) * WS(); F.cx.value = S.x;
+  haloStep(); F.blur.value = (min(S.v, 12) * .02 + S.v * .0075) * WS(); F.cx.value = S.x;
   const sh = S.hit > .9 ? (S.hit - .9) * .3 : 0, cz = 6.6 + min(S.v, 25) * .045 + max(0, S.v - 25) * .012; 
   if (S.fp) { taxi.updateMatrixWorld(true); cam.position.copy(EYE); if (CAR) cam.position.y = 1.28; tu.body.localToWorld(cam.position); cam.position.x += rnd(-sh, sh) * .4; cam.position.y += rnd(-sh, sh) * .4; cam.position.y += hOff(S.x, cam.position.z); cam.rotation.set((W < H ? -.15 : -.135) + S.pitch * .4 + Math.atan(S.slope || 0), -yaw * .3 - cockpit.look, S.roll * .25, 'YXZ'); cockpitStep(dt, -S.wh, acc); }
   else { S.cx = lerp(S.cx, S.x * .84, 1 - Math.exp(-dt * 4.5)); cam.position.set(S.cx + rnd(-sh, sh), (MAP ? 3.35 : 2.6) + rnd(-sh, sh), W < H ? cz + 1.4 : cz); cam.position.y += hOff(S.cx, cam.position.z); cam.lookAt(S.cx * .55 + S.x * .37 + .2, (MAP ? 1.55 : 1.7) + hOff(0, -12), -12); cam.rotateZ(-S.lv * .0035); }
   { const f = FOV() + clamp(S.v - 13.5, -4, 12) * .55 + min(max(0, S.v - 25.5), 95) * (MAP ? .12 : .08); if (abs(f - cam.fov) > .02) { cam.fov = lerp(cam.fov, f, 1 - Math.exp(-dt * 3)); cam.updateProjectionMatrix(); } } 
-  gearStep(dt, run); if (eng && AC.state == 'running') eng.set(AC.currentTime, { rpm: S.rpm, thr: S.thr, shift: S.gT > .2, up: S.up, v: S.v, fp: S.fp, on: run });
+  gearStep(dt, run); if (eng && AC.state == 'running') eng.set(AC.currentTime, { rpm: S.rpm, thr: S.thr, shift: S.gT > .2, up: S.up, v: S.v, fp: S.fp, on: run, rain: U.rn.value * (1 - WX.dim) });
 }
 let uiT = 0;
 const kmT = m => m >= 9950 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : m < 995 ? `${max(0, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(2).replace('.', ',')} km`;
@@ -1480,14 +1573,14 @@ function frame(t) { requestAnimationFrame(frame); const raw = t - last; last = t
 
 function boot() {
   { const sv = seed; plantM.map = plantT(); houseM.map = houseT(); plants(); seed = sv; }
-  facM = std({ vertexColors: true, map: atlas(), roughness: .7 }, wall); leafM = std({ vertexColors: true, map: leafTex, alphaTest: .45, side: T.DoubleSide, roughness: .7 }, leaf);
+  facM = std({ vertexColors: true, map: atlas(), roughness: .7 }, wall); leafM = std({ vertexColors: true, map: leafTex, alphaTest: .45, side: T.DoubleSide, roughness: .7 }, leaf); facM.defines = { ...facM.defines, NLIT: '1.' }; houseM.defines = { ...houseM.defines, NLIT: '.8' }; shopM.defines = { ...shopM.defines, NSIGN: '.55' };
   starT = cv(180, 120, g => { g.fillStyle = '#d2201c'; g.fillRect(0, 0, 180, 120); g.fillStyle = '#ffe11a'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * PI / 5 - PI / 2, r = i % 2 ? 14 : 36; g.lineTo(90 + cos(a) * r, 60 + sin(a) * r); } g.fill(); });
   flagM = new T.MeshStandardMaterial({ map: starT, side: T.DoubleSide, roughness: .8, emissive: 0xffffff, emissiveMap: starT, emissiveIntensity: .25 });
   marketM = new T.MeshStandardMaterial({ map: cv(512, 88, g => { g.fillStyle = '#e4c88c'; g.fillRect(0, 0, 512, 88); g.fillStyle = '#5a2415'; fit(g, 'CHỢ BẾN THÀNH', 256, 46, 490, 62); }), roughness: .8 });
   plateT = cv(210, 135, g => { g.fillStyle = '#ffd21f'; g.fillRect(0, 0, 210, 135); g.strokeStyle = '#222'; g.lineWidth = 5; g.strokeRect(6, 6, 198, 123); g.fillStyle = '#1a1a1a'; fit(g, '51A', 105, 42, 180, 52); fit(g, '012.12', 105, 95, 180, 54); });
   garage = [car(0x16bdb4, true), superCar()]; scene.add(...garage); taxi = garage[0];
-  for (const c of [0xe9e6df, 0xa81c1c, 0x23272b, 0xc65a1e, 0x31507a]) { const o = car(c, false, cars.length % 2); cars.push(o); }
-  for (let i = 0; i < 27; i++) { const o = new T.Group; const [h, l] = bikeG[i % 6].map(g => mesh(g, bikeM)); o.add(h, l, mesh(tailG, glowM, false)); blob(o, .9, 2); o.userData = { h, l }; bikes.push(o); }
+  for (const c of [0xe9e6df, 0xa81c1c, 0x23272b, 0xc65a1e, 0x31507a]) { const o = car(c, false, cars.length % 2); beamOn(o, 2.1); cars.push(o); }
+  for (let i = 0; i < 27; i++) { const o = new T.Group; const [h, l] = bikeG[i % 6].map(g => mesh(g, bikeM)); o.add(h, l, mesh(tailG, glowM, false)); blob(o, .9, 2); o.userData = { h, l }; beamOn(o, .9); bikes.push(o); }
   for (const c of [0xdfe3e6, 0x9aa3a8, 0x1c3f77, 0x15171a, 0x8c1f1f]) carsX.push(car(c, false, carsX.length % 2)); for (const [k, a, b] of [[0, '#b3421e', '#e9e6df'], [0, '#1f5f8c', '#c8302a'], [0, '#2f7a4c', '#23406b'], [1, '#e9e6df', '#c8302a'], [1, '#e9e6df', '#1f7a6e'], [0, '#c98a2b', '#e9e6df']]) trucks.push(truck(k, a, b));
   for (const o of [...cars, ...bikes, ...carsX, ...trucks]) scene.add(o);
   signH = new T.MeshStandardMaterial({ roughness: .6, emissive: 0xffffff, emissiveIntensity: .32, map: cv(1024, 1536, g => { const T_ = [['CAO TỐC LONG THÀNH', 'Vũng Tàu      Dầu Giây'], ['ĐỒNG NAI', 'Trạm dừng chân phía trước'], ['CẦU LONG THÀNH', ''], ['DẦU GIÂY', 'Giữ khoảng cách an toàn'], ['SÂN BAY LONG THÀNH', 'Khu công nghiệp      Làn phải'], ['CƠM TẤM  CÀ PHÊ SỮA ĐÁ', 'Trạm dừng chân, mở cả đêm']]; T_.forEach(([a, b], i) => { const y = i * 256; g.fillStyle = i == 5 ? '#f2c230' : '#0b6b3f'; g.fillRect(0, y, 1024, 256); g.strokeStyle = i == 5 ? '#8c1f1f' : '#fff'; g.lineWidth = 8; g.strokeRect(14, y + 14, 996, 228); g.fillStyle = i == 5 ? '#8c1f1f' : '#fff'; fit(g, a, 512, y + 98, 940, 96); fit(g, b, 512, y + 188, 900, 56, 700); }); }) }); signH.emissiveMap = signH.map;
@@ -1496,7 +1589,7 @@ function boot() {
   guest = new T.Group; { const b = stand(new B, { sh: '#ffd21f', pt: '#2b3550', short: 1, sk: SKN[0], hw: 'cap', hc: '#c8402f', so: '#e4e1da' }, 2, [-1]); b.add(new T.ExtrudeGeometry(rrect(.34, .5, .05), { depth: .16, bevelSize: .02, bevelThickness: .02, bevelSegments: 3 }), '#7a2d1f', -.42, .33, -.08); for (const x of [-.52, -.32]) skin(b, '#c9ced2', [[x, .58, 0, .008, .008], [x, .82, 0, .008, .008]], 6, 1); b.box('#1b1c1f', -.42, .83, 0, .24, .03, .03); const m = mesh(b, matteM); m.rotation.y = PI; guest.add(m);
     const g = new B; limb(g, '#ffd21f', SKN[0], [0, 0, 0], [-.02, .27, 0], [.03, .5, 0], [.056, .042, .028], 2, .5); skin(g, SKN[0], [[.032, .51, 0, .03, .018], [.036, .58, 0, .042, .016], [.036, .68, 0, .034, .011]], 10, 2); const a = mesh(g, matteM); a.position.set(-.178, 1.4, 0); guest.add(a); } guest.position.set(7.7, .16, 0); guest.visible = false; scene.add(guest);
   ring = new T.Mesh(new T.PlaneGeometry(3, 11).rotateX(-PI / 2), new T.MeshBasicMaterial({ transparent: true, depthWrite: false, color: new T.Color(2, 1.3, .15), map: cv(96, 352, g => { g.strokeStyle = '#fff'; g.lineWidth = 9; g.setLineDash([30, 16]); g.strokeRect(8, 8, 80, 336); g.fillStyle = '#fff3'; g.fillRect(8, 8, 80, 336); }) })); ring.position.set(5.3, .035, 0); ring.visible = false; ring.renderOrder = 15; scene.add(ring);
-  buildCockpit(1); buildCockpit(0); S.view = true; try { S.view = localStorage.taxiView != '0'; } catch { } view(S.view);
+  for (const o of carsX) beamOn(o, 2.1); for (const o of trucks) beamOn(o, 5.6); buildCockpit(1); buildCockpit(0); S.view = true; try { S.view = localStorage.taxiView != '0'; } catch { } view(S.view);
   addEventListener('resize', size); size();
   $('cam').onclick = e => { view(!S.view); e.currentTarget.blur(); }; addEventListener('keydown', e => { if (e.code == 'KeyC' && !e.repeat && S.mode == 'run') view(!S.view); });
   const GK = /^(Arrow|Key[WASD]|Space|Shift)/; addEventListener('keydown', e => { if (S.mode == 'run' && GK.test(e.code)) { K[e.code] = 1; e.preventDefault(); } }); addEventListener('keyup', e => K[e.code] = 0); addEventListener('blur', () => { for (const k in K) K[k] = 0; });
@@ -1508,13 +1601,13 @@ function boot() {
   $('go').onclick = () => { start(); try { if (localStorage.taxiSnd == '1') sound(true); } catch { } }; // lần trước đã bật tiếng thì lần này có tiếng luôn
   $('from').innerHTML = VN.map((e, i) => `<option value="${i}">${e.n}</option>`).join(''); $('from').onchange = () => setMap(2, 1); document.querySelectorAll('#maps button').forEach((b, i) => b.onclick = () => setMap(i, 1)); document.querySelectorAll('#cars button').forEach((b, i) => b.onclick = () => setCar(1 - i, 1));
   // giữ ván đang chơi khi trang được cập nhật
-  const h = self.claude?.hot; h?.snapshot?.(() => ({ run: S.mode == 'run', money: S.money, star: S.star, time: S.time, map: MAP, car: CAR }));
+  const h = self.claude?.hot; h?.snapshot?.(() => ({ run: S.mode == 'run', money: S.money, star: S.star, time: S.time, map: MAP, car: CAR, h: WX.h, r: WX.r }));
   let m0 = 0, c0 = 1; try { m0 = +localStorage.taxiMap || 0; c0 = +(localStorage.taxiCar ?? 1); } catch { }
-  const go = d => { setMap(d?.map ?? m0); setCar(d?.car ?? c0); for (let z = 0; z < 5; z++) for (const v of [0, 1, 2]) { seed = 311 + z * 71 + v * 13; (pool['h' + z + '_' + v] ||= []).proto ||= chunkH(z, v); } for (let z = 0; z < 5; z++) for (const v of z == 2 ? [0, 1, 2, 3] : [0, 1]) { seed = 11 + z * 97 + v * 31; (pool[z + '_' + v] ||= []).proto ||= chunk(z, v); }
+  const go = d => { WX.h = d?.h ?? WX.h; wxTex(1); WX.n = U.nt.value = wxN(WX.h); if (d?.r != null) WX.r = d.r; else wxRoll(); U.rn.value = WX.r; setMap(d?.map ?? m0); setCar(d?.car ?? c0); for (let z = 0; z < 5; z++) for (const v of [0, 1, 2]) { seed = 311 + z * 71 + v * 13; (pool['h' + z + '_' + v] ||= []).proto ||= chunkH(z, v); } for (let z = 0; z < 5; z++) for (const v of z == 2 ? [0, 1, 2, 3] : [0, 1]) { seed = 11 + z * 97 + v * 31; (pool[z + '_' + v] ||= []).proto ||= chunk(z, v); }
     { const vg = new T.Group; { const b = new B().box('#fff', 0, -9, 0, 1, 1, 1); vg.add(mesh(b, seaM, false), mesh(b, signV, false), mesh(b, landM), mesh(b, farM), mesh(b, farM, false), mesh(b, lineM, false), mesh(b, shopM, false), mesh(b, plantM), mesh(b, houseM)); } const all = [vg, ...Object.values(pool).map(p => p.proto).filter(Boolean)], tu = taxi.userData, hid = [...garage, ...garage.flatMap(g => [g.userData.br, ...g.userData.sg, g.userData.pax]), guest, ring, stopG, road, roadH, ...bikes, ...cars, ...carsX, ...trucks, ...bikes.flatMap(o => [o.userData.h, o.userData.l]), ...[...cars, ...carsX, ...trucks].flatMap(c => [c.userData.br, ...c.userData.sg])]; const fc = []; for (const g of all) { g.position.z = -60; scene.add(g); } for (const o of hid) o.visible = true; scene.traverse(o => { if (o.isMesh && o.frustumCulled) { o.frustumCulled = false; fc.push(o); } });
-      S.fp = true; for (const c of cockpits) { cockpit = c; cockpitUI(); if (c.sup) scrDraw(); render(); render(); c.G.visible = false; } S.fp = false; for (const o of fc) o.frustumCulled = true; for (const g of all) scene.remove(g); for (const o of hid) o.visible = false; setCar(CAR); road.visible = !MAP; roadH.visible = !!MAP; }
+      rainO.visible = true; const wet_ = U.wet.value; U.wet.value = 1; S.fp = true; for (const c of cockpits) { cockpit = c; cockpitUI(); if (c.sup) scrDraw(); render(); render(); c.G.visible = false; } S.fp = false; U.wet.value = wet_; for (const o of fc) o.frustumCulled = true; for (const g of all) scene.remove(g); for (const o of hid) o.visible = false; setCar(CAR); road.visible = !MAP; roadH.visible = !!MAP; }
     $('go').disabled = false; $('go').textContent = 'Bắt đầu chạy'; if (d?.run) { start(); S.money = d.money; S.star = d.star; S.time = d.time; }
-    self.game = { HILL, hillAt, hOff, MU, scrQuad, get HZ() { return HZ; }, mSel, mPlay, scrTap, scrShow, mAdd, get music() { return { MC, mEl, fDat }; }, WS, train: () => train, get miss() { return vMiss; }, makeEngine, gearStep, cam, view, S, U, K, step, render, start, ui, live, setMap, setCar, traffic: () => act.map(o => o.userData), setQ: v => { q = v; size(); } }; if (!self.__manual) requestAnimationFrame(frame); };
+    self.game = { HILL, WX, setSky, hillAt, hOff, MU, scrQuad, get HZ() { return HZ; }, mSel, mPlay, scrTap, scrShow, mAdd, get music() { return { MC, mEl, fDat }; }, WS, train: () => train, get miss() { return vMiss; }, makeEngine, gearStep, cam, view, S, U, K, step, render, start, ui, live, setMap, setCar, traffic: () => act.map(o => o.userData), setQ: v => { q = v; size(); } }; if (!self.__manual) requestAnimationFrame(frame); };
   h?.ready ? h.ready(go) : go(h?.data);
 }
 Promise.race([document.fonts.load(`800 40px "Be Vietnam Pro"`, 'Sài Gòn'), new Promise(r => setTimeout(r, 1500))]).catch(() => { }).then(boot);
