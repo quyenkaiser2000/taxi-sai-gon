@@ -14,7 +14,7 @@ const back = () => { if (document.activeElement?.tagName == 'IFRAME') document.a
 
 function api() {
   return ready ||= new Promise((ok, no) => {
-    self.onYouTubeIframeAPIReady = () => { P = new YT.Player('ytP', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0 }, events: { onReady: () => { P.setVolume(MU().vol * 100); ok(); }, onStateChange: st, onError: er } }); };
+    self.onYouTubeIframeAPIReady = () => { P = new YT.Player('ytP', { width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0, controls: 0, iv_load_policy: 3, disablekb: 1, fs: 0 }, events: { onReady: () => { P.setVolume(MU().vol * 100); ok(); }, onStateChange: st, onError: er } }); };
     const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => { ready = null; s.remove(); no(); }; document.head.append(s);
   });
 }
@@ -57,7 +57,7 @@ self.ytFit = () => {
   if (sc.hidden && !q) { if (!MU().on) return show(false); g.scrShow(true); sc.classList.add('mini'); mini(); auto = true; } // ra ngoài xe thì video thu về góc
   show(true);
   if (!sc.hidden) { const m = sc.classList.contains('mini'), r = (m ? $('ytH') : $('scrB')).getBoundingClientRect(); put(Math.round(r.width), Math.round(m ? r.height : r.width * 588 / 1024), `translate(${Math.round(r.left)}px,${Math.round(r.top)}px)`); }
-  else { const w0 = (q[1][0] - q[0][0] + q[2][0] - q[3][0]) / 2, w = Math.max(352, Math.round(w0 / 8) * 8); put(w, Math.round(w * 588 / 1024), warp(q, w, Math.round(w * 588 / 1024))); }
+  else { const w0 = (q[1][0] - q[0][0] + q[2][0] - q[3][0]) / 2, w = Math.max(lib ? 352 : 960, Math.round(w0 / 8) * 8); put(w, Math.round(w * 588 / 1024), warp(q, w, Math.round(w * 588 / 1024))); }
 };
 function list() {
   $('ytL').replaceChildren(...MU().list.flatMap((t, i) => { if (!isYT(t)) return []; const d = document.createElement('span'), a = document.createElement('button'), x = document.createElement('button'); a.textContent = t.n; a.setAttribute('aria-pressed', i == MU().cur); a.onclick = e => { note(''); G().mSel(i); e.currentTarget.blur(); }; x.textContent = 'Xóa'; x.setAttribute('aria-label', 'Xóa ' + t.n);
