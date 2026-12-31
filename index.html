@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Taxi Sài Gòn</title>
+<meta name="description" content="Game lái taxi 3D trên trình duyệt: phố Sài Gòn, cao tốc và đường xuyên Việt ra Hà Nội.">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@500;700;800&display=swap">
+<style>
+:root{--teal:#19c9c0;--plate:#ffd21f;--ink:#11201f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#2a2527;color:#fff;color-scheme:dark;font:500 16px/1.45 "Be Vietnam Pro",system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;border-radius:10px;touch-action:manipulation}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
+#hud{position:fixed;inset:0;background:linear-gradient(#11201f6b,#11201f00 130px);pointer-events:none;text-shadow:0 1px 6px #0009}
+#hud button{pointer-events:auto}
+#top{position:absolute;top:14px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 32px));text-align:center}
+#meter{display:flex;justify-content:space-between;font-weight:700;font-variant-numeric:tabular-nums}
+#word{font-size:clamp(26px,4.6vw,38px);line-height:1.08;font-weight:800;margin:10px 0 4px;text-wrap:balance}
+#desc{margin:0;font-weight:700}
+#sig{display:flex;justify-content:center;align-items:center;gap:14px;margin-top:10px}
+#sig i{width:24px;height:22px;background:#fff4;clip-path:polygon(0 50%,55% 0,55% 28%,100% 28%,100% 72%,55% 72%,55% 100%)}
+#sr{transform:scaleX(-1)}
+#sig i.on{background:#ffa21f}
+#zone{margin:0;padding:4px 14px;border-radius:99px;background:#11201fc9;text-shadow:none;font-size:14px}
+#cash{position:absolute;left:16px;bottom:16px;font-weight:800;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
+#cash small{display:block;font-size:13px;font-weight:500}
+#opts{position:absolute;left:16px;bottom:78px;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+#opts button{background:#11201fd9;padding:0 14px;font-size:14px;font-weight:700}
+@media(min-width:760px){#opts{flex-direction:row;bottom:16px}#cash{bottom:72px}}
+#pads{position:absolute;right:16px;bottom:16px;display:flex;gap:12px;align-items:flex-end}
+#pads button{width:72px;height:72px;border-radius:16px;background:#11201fc4;border:2px solid #fff8;font-weight:800;touch-action:none}
+#pads #gas{height:96px}
+#pads #gas.on{background:var(--teal);color:var(--ink);transform:translateY(3px)}
+#pads #brake.on{background:#e5392b;transform:translateY(3px)}
+@media(pointer:coarse){#pads{bottom:28px}#pads button{width:92px;height:100px}#pads #gas{height:132px}}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 max(5vw,16px) max(5vh,24px);background:linear-gradient(#0000 35%,#11100fd9)}
+#start h1{font-size:clamp(38px,8vw,72px);line-height:1;font-weight:800;margin:0 0 12px}
+#start p{margin:0 0 18px;max-width:560px}
+#go{align-self:flex-start;padding:0 26px;min-height:54px;font-weight:800;background:var(--plate);color:var(--ink)}
+#maps,#cars{display:flex;gap:8px;margin:0 0 14px}
+#maps button,#cars button{padding:0 18px;font-weight:700;background:#11201fc4;border:2px solid #fff5}
+#maps button[aria-pressed=true],#cars button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:var(--ink)}
+#go:disabled{opacity:.7;cursor:wait}
+#start small{margin-top:16px;font-size:13px;color:#e6dcd4}
+#fromL{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-weight:700}#fromL[hidden]{display:none}#from{font:inherit;min-height:44px;padding:0 12px;border-radius:10px;border:2px solid #fff5;background:#11201f;color:#fff;max-width:60vw}
+@media(max-width:480px){#start{background:linear-gradient(#0b151500,#0b1515b0 28%,#0b1515d0)}}
+#maps{flex-wrap:wrap}#maps button,#cars button{white-space:nowrap}
+@media(max-width:480px){#maps button{padding-left:13px;padding-right:13px}}
+#scr{position:absolute;right:16px;bottom:132px;width:min(600px,46vw);pointer-events:auto;background:#0b0d11;border:2px solid #aab2b8;border-radius:16px;padding:6px;text-shadow:none}
+#scr canvas{position:static;height:auto;aspect-ratio:1024/580;border-radius:10px;cursor:pointer;touch-action:manipulation}
+#scrT{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px 4px 10px;font-size:14px;font-weight:700}
+#scrT a{color:#fff;min-height:44px;display:flex;align-items:center;text-underline-offset:3px}
+#scrT button{background:#ffffff1f;padding:0 14px}
+@media(pointer:coarse){#scr{bottom:180px}}
+@media(max-width:600px){#scr{left:16px;width:auto;bottom:248px}}
+@media(max-height:520px){#scr{right:228px;bottom:8px;width:min(46vw,calc((100vh - 150px)*1.76))}}
+#scrT>span{display:flex;gap:6px;flex:1}#scrT [aria-pressed=true]{background:#fff;color:#11201f}#scrT{padding-left:4px;gap:5px}#scr #scrT button{white-space:nowrap;padding:0 11px}
+#ytS,#ytB{display:none}#scr.yt #ytS{display:block}#scr.yt #ytB{display:block}#scr.yt #scrB{display:none}
+#ytV{aspect-ratio:16/9;min-height:200px;width:100%;background:#000 linear-gradient(#0000,#0000);border-radius:10px;overflow:hidden}#ytV iframe{display:block;width:100%;height:100%;border:0}
+#ytN{margin:0;font-size:14px;color:#ffb09c}#ytN:not(:empty){padding:6px 8px}
+#ytF{display:flex;gap:6px;margin-top:6px}#ytU{flex:1;font:inherit;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid #fff5;background:#1b2029;color:#fff;user-select:text;-webkit-user-select:text}#ytF button{padding:0 18px;background:#e5392b;font-weight:800}
+#ytL{display:flex;gap:6px;overflow-x:auto;margin-top:6px}#ytL:empty{display:none}#ytL span{display:flex;flex:none;background:#ffffff1c;border-radius:10px;font-size:14px}#ytL button{background:none;padding:0 12px;max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ytL [aria-pressed=true]{background:#e5392b}
+#scr.mini{width:260px;left:auto}#scr.mini #ytF,#scr.mini #ytL,#scr.mini #scrT>span,#scr.mini #ytN:empty{display:none}#scr.mini #ytV{aspect-ratio:auto;height:200px}
+@media(max-height:520px){#scr.yt:not(.mini){width:366px}#scr.yt:not(.mini) #ytV{aspect-ratio:auto;height:200px}#scr.mini{left:16px;right:auto;top:6px;bottom:auto;width:236px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="c" aria-label="Khung cảnh game lái taxi"></canvas>
+<div id="hud" hidden>
+  <div id="top">
+    <div id="meter"><span id="time">90 giây</span><span id="star">★ 5.0</span><span id="kmh">0 km/h</span></div>
+    <div role="status"><h2 id="word"></h2></div><p id="desc"></p>
+    <div id="sig"><i id="sl" aria-hidden="true"></i><p id="zone"></p><i id="sr" aria-hidden="true"></i></div>
+  </div>
+  <div id="pads"><button id="brake">Phanh</button><button id="gas">Ga</button></div>
+  <div id="cash"><span id="money">0 đ</span><small id="odo"></small><small id="best"></small></div>
+  <div id="opts"><button id="cam">Nhìn từ sau xe</button><button id="snd">Bật tiếng</button><button id="mh" aria-expanded="false" aria-controls="scr">Màn hình xe</button></div>
+  <div id="scr" hidden><div id="scrT"><span><button id="tM" aria-pressed="true">Màn hình</button><button id="tY" aria-pressed="false">YouTube</button></span><button id="ytS">Thu nhỏ</button><button id="scrX">Đóng</button></div><div id="scrB"></div>
+    <div id="ytB"><div id="ytV"><div id="ytP"></div></div><p id="ytN" role="status"></p><form id="ytF"><input id="ytU" inputmode="url" autocomplete="off" aria-label="Link YouTube" placeholder="Dán link YouTube vào đây"><button>Phát</button></form><div id="ytL"></div></div></div>
+  <input id="file" type="file" accept="audio/*,video/*" multiple hidden>
+</div>
+<div id="start">
+  <h1 id="ttl">Taxi Sài Gòn</h1>
+  <p id="msg">Phố vừa tạnh mưa, nắng chiều đang xuống. Né xe máy, sang làn phải rồi phanh dừng trong ô vàng để đón và trả khách.</p>
+  <div id="maps" role="group" aria-label="Chọn đường chạy"><button aria-pressed="true">Phố Sài Gòn</button><button aria-pressed="false">Cao tốc</button><button aria-pressed="false">Xuyên Việt</button></div>
+  <label id="fromL" hidden>Xuất phát từ <select id="from"></select></label>
+  <div id="cars" role="group" aria-label="Chọn xe"><button aria-pressed="true">Siêu xe đỏ</button><button aria-pressed="false">Taxi xanh</button></div>
+  <button id="go" disabled>Đang tải game</button>
+  <small>Giữ mũi tên lên để chạy, mũi tên xuống hoặc phím cách để phanh, mũi tên trái phải để lái, C để đổi góc nhìn, M để mở màn hình xe. Trên điện thoại: tay trái kéo ngang để lái, tay phải giữ Ga hoặc Phanh.</small>
+  <small id="src" hidden>Địa hình map Xuyên Việt: tuyến đường Natural Earth, độ cao Terrain Tiles (SRTM, ETOPO1, GMTED), lớp phủ đất © ESA WorldCover 2021, CC BY 4.0.</small>
+</div>
+<script type="module" src="yt.js"></script>
+<script type="module" src="game.js" onerror="document.getElementById('go').textContent='Không tải được game, hãy tải lại trang'"></script>
+</body>
+</html>
